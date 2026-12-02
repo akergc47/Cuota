@@ -235,27 +235,6 @@ Descarga [`Cuota.ipa`](https://github.com/akergc47/Cuota/releases/latest) e inst
 | Fotos | Elegir una captura para importar o una imagen como ícono |
 | Face ID | Bloquear la app |
 
----
-
-## Compilar tú mismo
-
-El proyecto se genera con [XcodeGen](https://github.com/yonaskolb/XcodeGen).
-
-```bash
-brew install xcodegen
-xcodegen generate
-open Cuota.xcodeproj
-```
-
-**Con GitHub Actions:** cada *push* a `main` ejecuta `.github/workflows/build-ipa.yml`, que:
-
-1. compila la app sin firmar con el Xcode más reciente,
-2. publica una **Release** (`build-N`) con `Cuota.ipa`,
-3. genera `altstore-source.json` para SideStore/AltStore,
-4. deja dentro de la app el nombre del repositorio, para que Cuota sepa dónde buscar actualizaciones.
-
-> El repositorio debe ser **público** para que SideStore/AltStore puedan descargar las versiones.
-
 ### Estructura
 
 ```
