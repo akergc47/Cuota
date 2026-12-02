@@ -5,14 +5,21 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
+    # Si GitHub no consigue una Mac ("job was not acquired"), cambia a: macos-15-intel
     runs-on: macos-15-intel
-    timeout-minutes: 40
+    timeout-minutes: 45
+    env:
+      BUILD: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Descargar el código
+        uses: actions/checkout@v4
 
-      - name: Elegir el Xcode más nuevo
+      - name: Elegir el Xcode más nuevo (estable)
         run: |
           XC=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -n 1)
           echo "Usando $XC"
@@ -22,33 +29,61 @@ jobs:
       - name: Instalar XcodeGen y ldid
         run: brew install xcodegen ldid
 
-      - name: Generar el proyecto
+      - name: Generar el proyecto de Xcode
         run: xcodegen generate
 
       - name: Compilar (sin firmar)
         run: |
-          xcodebuild -project Cuota.xcodeproj -scheme Cuota \
-            -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+          VERSION="1.1.$BUILD"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          xcodebuild \
+            -project Cuota.xcodeproj \
+            -scheme Cuota \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            CUOTA_REPO="${{ github.repository }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             build > build.log 2>&1 || true
-          grep -n "error:" build.log | head -n 60 || true
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | head -n 80 || true
           test -d build/Build/Products/Release-iphoneos/Cuota.app
 
-      - name: Incrustar permisos del widget
+      - name: Incrustar permisos (App Group para el widget)
         continue-on-error: true
         run: |
           APP=build/Build/Products/Release-iphoneos/Cuota.app
-          [ -d "$APP/PlugIns/CuotaWidget.appex" ] && ldid -SWidget/CuotaWidget.entitlements "$APP/PlugIns/CuotaWidget.appex/CuotaWidget"
+          if [ -d "$APP/PlugIns/CuotaWidget.appex" ]; then
+            ldid -SWidget/CuotaWidget.entitlements "$APP/PlugIns/CuotaWidget.appex/CuotaWidget"
+          fi
           ldid -SApp/Cuota.entitlements "$APP/Cuota"
 
       - name: Empaquetar .ipa
         run: |
+          rm -rf Payload Cuota.ipa
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Cuota.app Payload/
           zip -qry Cuota.ipa Payload
+          ls -lh Cuota.ipa
 
-      - uses: actions/upload-artifact@v4
+      - name: Subir el .ipa (Artifacts)
+        uses: actions/upload-artifact@v4
         with:
           name: Cuota-ipa
           path: Cuota.ipa
+          retention-days: 30
+
+      - name: Publicar versión (Releases + fuente AltStore/SideStore)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES=$(git log -1 --pretty=%s)
+          python3 scripts/make_source.py "${{ github.repository }}" "${{ github.ref_name }}" "$VERSION" "$BUILD" Cuota.ipa "$NOTES"
+          gh release create "build-$BUILD" Cuota.ipa altstore-source.json \
+            --title "Cuota $VERSION" \
+            --notes "$NOTES" \
+            --latest
