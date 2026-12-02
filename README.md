@@ -10,11 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://intradeus.github.io/http-protocol-redirector?r=sidestore://source?url=https://github.com/akergc47/Cuota/releases/latest/download/altstore-source.json"><img src="https://img.shields.io/badge/Instalar_con-SideStore-7C5CFF?style=for-the-badge&logo=apple&logoColor=white" alt="Instalar con SideStore"></a>
+  <a href="https://intradeus.github.io/http-protocol-redirector?r=sidestore://source?url=https://github.com/TU_USUARIO/Cuota/releases/latest/download/altstore-source.json"><img src="https://img.shields.io/badge/Instalar_con-SideStore-7C5CFF?style=for-the-badge&logo=apple&logoColor=white" alt="Instalar con SideStore"></a>
   &nbsp;
-  <a href="https://intradeus.github.io/http-protocol-redirector?r=altstore://source?url=https://github.com/akergc47/Cuota/releases/latest/download/altstore-source.json"><img src="https://img.shields.io/badge/Instalar_con-AltStore-1C9C84?style=for-the-badge&logo=apple&logoColor=white" alt="Instalar con AltStore"></a>
+  <a href="https://intradeus.github.io/http-protocol-redirector?r=altstore://source?url=https://github.com/TU_USUARIO/Cuota/releases/latest/download/altstore-source.json"><img src="https://img.shields.io/badge/Instalar_con-AltStore-1C9C84?style=for-the-badge&logo=apple&logoColor=white" alt="Instalar con AltStore"></a>
   &nbsp;
-  <a href="https://github.com/akergc47/Cuota/releases/latest/download/Cuota.ipa"><img src="https://img.shields.io/badge/Descargar-.ipa-111111?style=for-the-badge&logo=github&logoColor=white" alt="Descargar IPA"></a>
+  <a href="https://github.com/TU_USUARIO/Cuota/releases/latest/download/Cuota.ipa"><img src="https://img.shields.io/badge/Descargar-.ipa-111111?style=for-the-badge&logo=github&logoColor=white" alt="Descargar IPA"></a>
 </p>
 
 <p align="center">
@@ -216,14 +216,14 @@ Los widgets se actualizan solos cada día y cada vez que cambias algo.
 Si el botón no abre la app, agrega la fuente a mano con este enlace:
 
 ```
-https://github.com/akergc47/Cuota/releases/latest/download/altstore-source.json
+https://github.com/TU_USUARIO/Cuota/releases/latest/download/altstore-source.json
 ```
 
 También puedes hacerlo desde la propia Cuota: **Ajustes › Actualizaciones › Agregar a SideStore / AltStore**.
 
 ### Opción 2 · Archivo .ipa
 
-Descarga [`Cuota.ipa`](https://github.com/akergc47/Cuota/releases/latest) e instálalo con Sideloadly, AltStore, SideStore o tu herramienta favorita.
+Descarga [`Cuota.ipa`](https://github.com/TU_USUARIO/Cuota/releases/latest) e instálalo con Sideloadly, AltStore, SideStore o tu herramienta favorita.
 
 ### Permisos que pide
 
