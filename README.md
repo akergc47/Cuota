@@ -1,109 +1,273 @@
-# Cuota — control de suscripciones para iPhone
+<p align="center">
+  <img src="docs/images/banner.png" alt="Cuota" width="100%">
+</p>
 
-App nativa en SwiftUI (iOS 17 o posterior) que replica todas las funciones de “Sublet: Subscription Tracker”, incluidas las de pago, con nombre, íconos y diseños propios, y agrega Calendario, Recordatorios, estadísticas y más.
+<h1 align="center">Cuota</h1>
 
-Todo está desbloqueado: suscripciones ilimitadas, importar desde capturas, respaldos, todos los estilos, fondos e íconos.
+<p align="center">
+  <b>Control de suscripciones, recibos y gastos compartidos para iPhone.</b><br>
+  Avisos antes de cada cobro, calendario, widgets interactivos y todo guardado en tu teléfono.
+</p>
+
+<p align="center">
+  <a href="https://intradeus.github.io/http-protocol-redirector?r=sidestore://source?url=https://github.com/akergc47/Cuota/releases/latest/download/altstore-source.json"><img src="https://img.shields.io/badge/Instalar_con-SideStore-7C5CFF?style=for-the-badge&logo=apple&logoColor=white" alt="Instalar con SideStore"></a>
+  &nbsp;
+  <a href="https://intradeus.github.io/http-protocol-redirector?r=altstore://source?url=https://github.com/akergc47/Cuota/releases/latest/download/altstore-source.json"><img src="https://img.shields.io/badge/Instalar_con-AltStore-1C9C84?style=for-the-badge&logo=apple&logoColor=white" alt="Instalar con AltStore"></a>
+  &nbsp;
+  <a href="https://github.com/akergc47/Cuota/releases/latest/download/Cuota.ipa"><img src="https://img.shields.io/badge/Descargar-.ipa-111111?style=for-the-badge&logo=github&logoColor=white" alt="Descargar IPA"></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/iOS-17%2B-black?logo=apple" alt="iOS 17+">
+  <img src="https://img.shields.io/badge/SwiftUI-100%25-F05138?logo=swift&logoColor=white" alt="SwiftUI">
+  <img src="https://img.shields.io/badge/idioma-español-7C5CFF" alt="Español">
+  <img src="https://img.shields.io/badge/anuncios-0-34C759" alt="Sin anuncios">
+</p>
 
 ---
 
-## Cómo obtener el .ipa (igual que con Onda)
+## ¿Qué es Cuota?
 
-1. Crea un repositorio nuevo en GitHub (por ejemplo `Cuota`) y sube **todo el contenido de esta carpeta**, incluida la carpeta oculta `.github`.
-2. En GitHub entra a **Actions › Compilar IPA › Run workflow** (también corre solo con cada *push* a `main`).
-3. Cuando termine (≈ 6–10 min), abre la ejecución y descarga **Cuota-ipa** (viene en un .zip con `Cuota.ipa` dentro).
-4. Instálalo en tu iPhone con el mismo método que usaste para Onda (Sideloadly, AltStore, etc.).
+Cuota es una cartera para todo lo que pagas de forma recurrente: Netflix, Spotify, la luz, el internet, el gimnasio, la renta o ese concierto que pagaste por adelantado. Te dice **cuánto gastas al mes y al año**, **qué se cobra pronto** y **quién te debe** en los planes que compartes, y te avisa antes de que llegue el cargo.
 
-El workflow instala XcodeGen, genera el proyecto desde `project.yml`, compila sin firmar con el Xcode más nuevo del servidor y empaqueta el `.ipa`. Si algo falla, el paso “Mostrar errores si falló” imprime las líneas de error.
+- 🔒 **Privada:** los datos se guardan solo en tu iPhone. No se conecta a tu banco, no pide contraseñas y no mueve dinero.
+- 💱 **Multimoneda:** cada suscripción puede estar en su moneda y se convierte sola a la tuya con el tipo de cambio del día.
+- 🧾 **No solo suscripciones:** también recibos del hogar (con monto variable) y gastos únicos.
 
-### Si quieres abrirlo en una Mac
+> Las imágenes de este README son ilustraciones de la interfaz.
+
+---
+
+## Pantalla de inicio
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/baraja.png" width="300"><br><b>Baraja</b></td>
+    <td width="50%" align="center"><img src="docs/images/cartera.png" width="300"><br><b>Cartera</b></td>
+  </tr>
+</table>
+
+**El encabezado** muestra tu gasto mensual (tócalo para ver el anual), lo que falta por pagar este mes, lo que te deben y lo que podrías ahorrar.
+
+**Filtros rápidos:** Todas · Otra moneda · Pruebas · Compartidas · Hogar · Únicos · Poco uso · Vencidos.
+
+**9 estilos para ver tus gastos** (botón ☰ arriba a la izquierda):
+
+| Estilo | Para qué sirve |
+|---|---|
+| **Baraja** | Pasas tus suscripciones como cartas. Abajo aparece el detalle de la carta del centro: cuánto pagas tú, el promedio al mes, los próximos 3 cobros y con qué pagas. |
+| **Cartera** | Tarjetas apiladas como en Wallet, con el monto y la fecha a la vista. |
+| **Lista** | Clásica y ordenada, con la fecha del cobro en colores según la urgencia. |
+| **Compacta** | Muchas a la vez en una sola línea cada una. |
+| **Cuadrícula** | Mosaicos de dos columnas con la cuenta regresiva en días. |
+| **Barras** | Cada barra mide lo que pesa la suscripción en tu gasto del mes. |
+| **Mosaico** | Mapa de cuadros: el más grande es el que más te cuesta. |
+| **Línea de tiempo** | Cobros agrupados por “Esta semana”, “La próxima semana” y cada mes. |
+| **Mazo** | Desliza la carta de arriba para pasar a la siguiente. |
+
+El botón 👁 activa el **modo privado**, que oculta todos los montos en la app y en los widgets.
+
+---
+
+## Cada suscripción
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/detalle.png" width="300"><br><b>Menú rápido (mantén presionado)</b></td>
+    <td width="50%" valign="top">
+
+**Al mantener presionada** cualquier tarjeta aparece un menú con:
+
+- ✅ **Marcar como pagado** / **Deshacer último pago**
+- ⏸ **Pausar** o **Marcar como cancelada**
+- 📊 **¿Cuánto la usas?** — *La uso mucho*, *A veces* o *Casi no la uso*. Con esto Cuota calcula cuánto podrías ahorrar.
+- 📄 **Duplicar**
+
+**Al abrirla** ves botones para:
+
+- 📅 **Añadir al Calendario** del iPhone, con alarmas
+- ☑️ **Añadir a Recordatorios**
+- 🌐 Abrir el sitio para administrarla o cancelarla
+- 📤 Compartir el resumen
+
+Además: cuenta regresiva, próximos 6 cobros, historial de pagos, **historial de cambios de precio** y cuánto llevas pagado en total.
+
+</td>
+  </tr>
+</table>
+
+### Lo que puedes registrar
+
+- **Tipos:** suscripción, recibo del hogar o gasto único.
+- **Frecuencia:** semanal, cada 2 semanas, mensual, **bimestral** (ideal para la luz), trimestral, semestral, anual o personalizada.
+- **Monto variable:** al marcar el pago se pide el monto real, y para tus totales se usa el promedio.
+- **Pruebas gratis:** te avisa antes de que terminen para que decidas si la cancelas.
+- **Pago automático o manual:** los manuales que no marcas como pagados aparecen como **vencidos**.
+- **Método de pago:** tarjeta, PayPal, Apple Pay, Mercado Pago, transferencia o efectivo, con su detalle (“Visa •••• 1234”).
+- **Ícono propio:** iniciales, símbolo, emoji o una imagen de tus fotos, y cualquier color.
+- **Catálogo de más de 100 servicios:** streaming, música, IA, videojuegos, telefonía e internet, gimnasios y servicios del hogar.
+- **Importar desde una captura:** toma captura de *Ajustes › tu nombre › Suscripciones*, de un estado de cuenta o de un correo de cobro, y Cuota lee los servicios y precios. El texto se lee en el propio iPhone.
+
+---
+
+## Avisos, Calendario y Recordatorios
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/bloqueo.png" width="300"><br><b>Pantalla bloqueada</b></td>
+    <td width="50%" valign="top">
+
+**Notificaciones**
+- 7, 3 y 1 día antes de cada cobro, y el mismo día. Puedes cambiar los días y la hora, en general o para cada suscripción.
+- Aviso antes de que termine una prueba gratis.
+- Insiste con los pagos **vencidos**.
+- **Resumen semanal** los lunes.
+- Botones en la notificación: **Marcar como pagado** y **Recordarme mañana**.
+- Número en el ícono de la app con los cobros de hoy.
+
+**Calendario del iPhone**
+Crea un calendario llamado *Cuota* con los cobros de los próximos 12 meses, con alarma el día anterior y el mismo día. Se actualiza solo cuando cambias algo.
+
+**App Recordatorios**
+Un recordatorio que se repite por cada suscripción.
+
+</td>
+  </tr>
+</table>
+
+---
+
+## Widgets
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/widgets.png" width="300"><br><b>Pantalla de inicio</b></td>
+    <td width="50%" valign="top">
+
+| Widget | Tamaños | Qué hace |
+|---|---|---|
+| **Cuota** | Pequeño, mediano, grande | Se configura (mantén presionado › *Editar widget*): próximos cobros, pendientes, quién te debe o gasto del mes, en 4 estilos. Sus botones **marcan pagos**, pasan al siguiente cobro y abren **Agregar**. |
+| **Próximo cobro** | Pantalla bloqueada | Cuenta regresiva y botón para marcar pagado. |
+| **Agregar gasto** | Pequeño y pantalla bloqueada | Abre Cuota directo en agregar. |
+| **Nuevo gasto** (control) | Centro de Control / botones de la pantalla bloqueada (iOS 18) | Un toque y estás registrando un gasto. |
+
+Los widgets se actualizan solos cada día y cada vez que cambias algo.
+
+**Siri y Atajos:** di *“Agregar gasto en Cuota”* para registrar un gasto sin abrir la app. También funciona con el botón de Acción.
+
+</td>
+  </tr>
+</table>
+
+---
+
+## Estadísticas y gastos compartidos
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/estadisticas.png" width="300"><br><b>Estadísticas</b></td>
+    <td width="50%" align="center"><img src="docs/images/compartidos.png" width="300"><br><b>Compartidos</b></td>
+  </tr>
+</table>
+
+**Estadísticas**
+- Gasto por categoría, mes a mes (los meses pasados y la proyección) y por método de pago.
+- Las 5 suscripciones que más cuestan.
+- Suscripciones que **subieron de precio**.
+- **Ahorro:** lo que ya ahorras por las que cancelaste, lo ahorrado hasta hoy y lo que **podrías ahorrar** con las que marcaste como *Casi no la uso* o *A veces*.
+- **Presupuesto mensual** con barra de avance.
+
+**Compartidos**
+- Indica cuánto te paga cada persona por cobro o divide en partes iguales.
+- Lleva quién ya pagó cada periodo, con un toque.
+- **Recordar:** manda por WhatsApp o mensaje un resumen de lo que te deben.
+
+---
+
+## Personalización
+
+<p align="center"><img src="docs/images/iconos.png" alt="Íconos de la app" width="90%"></p>
+
+- **8 íconos de app**
+- **3 acabados de tarjeta:** Sólido, Degradado y **Liquid Glass** (iOS 26; en versiones anteriores, vidrio esmerilado)
+- **9 fondos**, uno de ellos animado
+- Color de acento, modo claro u oscuro y mostrar u ocultar centavos
+- Orden por fecha de cobro, manual (arrastrando), A–Z, categoría o precio
+
+---
+
+## Seguridad y respaldo
+
+- **Bloqueo con Face ID.**
+- **Respaldo** en un archivo `.json` que puedes guardar en iCloud Drive o mandarte por correo, y restaurarlo cuando quieras.
+- **Respaldo automático diario** en *Archivos › En mi iPhone › Cuota › Respaldos*, con las últimas 10 copias.
+- **Exportar a Excel (CSV)**: tus suscripciones y tu historial de pagos, con acentos correctos.
+
+---
+
+## Instalación
+
+### Opción 1 · SideStore o AltStore (recomendada, con actualizaciones)
+
+1. Toca **Instalar con SideStore** o **Instalar con AltStore** al inicio de esta página. Se agregará la fuente de Cuota.
+2. En la app, abre la fuente e instala **Cuota**.
+3. Cuando salga una versión nueva, SideStore o AltStore te mostrará **Actualizar**. Tus datos se conservan.
+
+Si el botón no abre la app, agrega la fuente a mano con este enlace:
+
+```
+https://github.com/akergc47/Cuota/releases/latest/download/altstore-source.json
+```
+
+También puedes hacerlo desde la propia Cuota: **Ajustes › Actualizaciones › Agregar a SideStore / AltStore**.
+
+### Opción 2 · Archivo .ipa
+
+Descarga [`Cuota.ipa`](https://github.com/akergc47/Cuota/releases/latest) e instálalo con Sideloadly, AltStore, SideStore o tu herramienta favorita.
+
+### Permisos que pide
+
+| Permiso | Para qué |
+|---|---|
+| Notificaciones | Avisos antes de cada cobro |
+| Calendarios | Poner los cobros en tu calendario |
+| Recordatorios | Crear recordatorios de pago |
+| Fotos | Elegir una captura para importar o una imagen como ícono |
+| Face ID | Bloquear la app |
+
+---
+
+## Compilar tú mismo
+
+El proyecto se genera con [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
 ```bash
 brew install xcodegen
 xcodegen generate
 open Cuota.xcodeproj
 ```
 
-### Widget y App Group
-El widget lee los datos a través del App Group `group.com.cuota.app`. El workflow incrusta ese permiso en el binario con `ldid`. Si tu herramienta de instalación no respeta App Groups, la app funciona igual y el widget mostrará “Abre Cuota para activar el widget”. En **Ajustes › Acerca de** la app te dice si el widget quedó conectado.
+**Con GitHub Actions:** cada *push* a `main` ejecuta `.github/workflows/build-ipa.yml`, que:
 
-Con una Apple ID gratuita, la app y el widget cuentan como 2 identificadores de app.
+1. compila la app sin firmar con el Xcode más reciente,
+2. publica una **Release** (`build-N`) con `Cuota.ipa`,
+3. genera `altstore-source.json` para SideStore/AltStore,
+4. deja dentro de la app el nombre del repositorio, para que Cuota sepa dónde buscar actualizaciones.
+
+> El repositorio debe ser **público** para que SideStore/AltStore puedan descargar las versiones.
+
+### Estructura
+
+```
+App/        Vistas, servicios (notificaciones, calendario, lectura de capturas, respaldos) y recursos
+Shared/     Modelo de datos, cálculo de cobros, almacenamiento e intents (app + widgets)
+Widget/     Widgets y control
+scripts/    Íconos y fuente de AltStore/SideStore
+docs/       Imágenes de este README
+```
 
 ---
 
-## Actualizar sin reinstalar a mano
+## Privacidad
 
-Cada vez que subes cambios a GitHub, el workflow compila y publica una versión nueva en **Releases** junto con una “fuente” para **SideStore** o **AltStore**.
-
-1. El repositorio debe ser **público** (si es privado, SideStore/AltStore no pueden descargar el archivo).
-2. Instala Cuota una vez con SideStore o AltStore.
-3. En Cuota ve a **Ajustes › Actualizaciones › Agregar a SideStore** (o AltStore). También puedes copiar el enlace:
-   `https://github.com/TU_USUARIO/TU_REPO/releases/latest/download/altstore-source.json`
-4. Desde entonces, cuando haya versión nueva, Cuota te avisa y SideStore/AltStore la instala con un toque. Tus datos se conservan.
-
-iOS no permite que una app instalada por fuera de la App Store se reemplace a sí misma, por eso la instalación la hace SideStore/AltStore.
-
-## Widgets
-
-- **Cuota** (pequeño, mediano, grande): mantén presionado › *Editar widget* para elegir qué muestra (próximos cobros, pendientes, quién te debe o gasto del mes), el estilo y si lleva botones. Los botones marcan pagos, pasan al siguiente cobro y abren “Agregar”.
-- **Próximo cobro** (pantalla bloqueada): cuenta regresiva y botón para marcar pagado.
-- **Agregar gasto** (inicio y pantalla bloqueada): abre Cuota directo en agregar.
-- **Control “Nuevo gasto”** (iOS 18): para el Centro de Control o los botones de la pantalla bloqueada.
-- Se actualizan solos cada medianoche y cada vez que cambias algo.
-- Siri / Atajos: “Agregar gasto en Cuota” registra un gasto sin abrir la app.
-
-## Funciones de la app original (todas incluidas)
-
-| Original | En Cuota |
-|---|---|
-| Cartera de suscripciones con costo y renovación | Pestaña Inicio con 5 estilos de tarjetas |
-| Recordatorios 7, 3 y 1 día antes + pruebas gratis | Configurables, y además el mismo día y para cada suscripción |
-| Hora del recordatorio (9:00 por defecto) | Ajustes › Notificaciones |
-| Conversión de moneda al tipo de cambio del día | 69 monedas, búsqueda por 82 países, tasas en vivo |
-| Estimación de ahorro | Ahorro por cancelaciones, ahorro acumulado y ahorro posible |
-| Gastos compartidos: quién debe y quién pagó | Pestaña Compartidos, por persona y por periodo |
-| Datos solo en el teléfono, sin banco ni anuncios | Igual; solo descarga los tipos de cambio |
-| Pro: ilimitadas, importar captura, respaldo | Todo incluido |
-| Estilo Mazo (deslizar tarjetas) | Estilo “Mazo” |
-| Estilo Degradado y nuevos íconos | Superficie “Degradado” y 8 íconos de app |
-| Liquid Glass (iOS 26) | Superficie “Liquid Glass” (vidrio esmerilado en iOS 17–18) |
-| Tarjetas en cuadrícula o barras, nuevos fondos | Estilos “Cuadrícula” y “Barras”, 9 fondos (uno animado) |
-| Tarjeta de gasto dividida por color con logos | “¿A dónde se va?”, por servicio o por categoría |
-| Encabezado con gasto mensual/anual, ahorro y lo que te deben | Encabezado (toca el monto para ver anual) |
-| Íconos en los días de cobro del calendario | Pestaña Calendario |
-| Recibos del hogar, pagos variables con deshacer, gastos únicos | Tres tipos; “Deshacer último pago” |
-| Ícono personalizado | Iniciales, símbolo, emoji o imagen de tus fotos |
-| Sección de canceladas (fuera del total y del calendario) | Sí |
-| Ordenar por fecha, manual, A–Z, categoría | Y también por precio |
-| Widgets y cuenta regresiva el día de cobro | Widgets de inicio y de pantalla bloqueada |
-| Método de pago visible | Tipo de pago + detalle (“Visa •••• 1234”) |
-| Suscripciones de $0 | Permitidas |
-
-## Lo que se agregó
-
-- **Calendario del iPhone**: crea un calendario “Cuota” con cada cobro de los próximos 12 meses y alarmas; se actualiza solo.
-- **App Recordatorios**: un recordatorio repetitivo por suscripción.
-- **Notificaciones con botones**: “Marcar como pagado” y “Recordarme mañana” desde el aviso.
-- **Seguimiento**: avisos de pagos vencidos, resumen semanal los lunes y globo con los cobros de hoy en el ícono.
-- **Estadísticas**: gráficas por categoría, mes a mes (pasado y proyección), por método de pago, las más caras y aumentos de precio.
-- **Historial de precios**: si editas el monto, se registra el cambio.
-- **“¿Cuánto la usas?”**: marca las que casi no usas y te dice cuánto ahorrarías.
-- **Presupuesto mensual** con barra de avance.
-- **Recordar a quien te debe**: mensaje listo para WhatsApp/SMS con lo pendiente.
-- **Ciclo bimestral** (recibos de la CFE) y catálogo con más de 100 servicios, incluidos los de México.
-- **Bloqueo con Face ID**.
-- **Exportar a Excel (CSV)** de suscripciones e historial de pagos, y respaldos automáticos diarios en Archivos.
-
-## Lo que no se incluyó
-
-- La tarjeta para Apple Watch: requiere otra app y otra firma.
-- Idiomas inglés y portugués: la interfaz está en español.
-
-## Estructura
-
-```
-project.yml                  Proyecto (XcodeGen)
-.github/workflows/           Compilación del .ipa
-Shared/                      Modelo, cálculo de cobros, almacenamiento (app + widget)
-App/                         App: servicios (notificaciones, calendario, OCR, respaldos) y vistas
-Widget/                      Widgets
-scripts/make_icons.py        Regenera los íconos
-```
+Cuota no tiene servidor ni cuentas. Solo se conecta a internet para descargar el tipo de cambio del día y, si lo activas, revisar si hay una versión nueva en GitHub. Nada de lo que registras sale de tu teléfono.
