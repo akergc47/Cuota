@@ -67,12 +67,14 @@ struct RootView: View {
                 .environmentObject(CalendarManager.shared)
         }
         .task {
+            KeyboardDismisser.shared.install()
             await store.onForeground()
             if locked { unlock() }
         }
         .onChange(of: scenePhase) {
             switch scenePhase {
             case .active:
+                KeyboardDismisser.shared.install()
                 Task { await store.onForeground() }
                 if locked { unlock() }
             case .background:
@@ -85,6 +87,9 @@ struct RootView: View {
         .onChange(of: store.pendingOpenSubID) {
             if store.pendingOpenSubID != nil { tab = 0 }
         }
+        .onChange(of: store.pendingAdd) {
+            if store.pendingAdd { tab = 0 }
+        }
         .onOpenURL { url in
             // cuota://sub/<id>  ·  cuota://calendar
             guard url.scheme == "cuota" else { return }
@@ -94,7 +99,11 @@ struct RootView: View {
                     tab = 0
                     store.pendingOpenSubID = id
                 }
+            case "add":
+                tab = 0
+                store.pendingAdd = true
             case "calendar": tab = 1
+            case "shared": tab = 2
             case "stats": tab = 3
             default: tab = 0
             }

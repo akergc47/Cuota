@@ -463,24 +463,62 @@ enum SortMode: String, Codable, CaseIterable, Identifiable {
 }
 
 enum CardStyle: String, Codable, CaseIterable, Identifiable {
-    case wallet, list, grid, bars, deck
+    case carousel, wallet, list, compact, grid, bars, mosaic, timeline, deck
     var id: String { rawValue }
     var label: String {
         switch self {
+        case .carousel: return "Baraja"
         case .wallet: return "Cartera"
         case .list: return "Lista"
+        case .compact: return "Compacta"
         case .grid: return "Cuadrícula"
         case .bars: return "Barras"
+        case .mosaic: return "Mosaico"
+        case .timeline: return "Línea de tiempo"
         case .deck: return "Mazo"
         }
     }
     var symbol: String {
         switch self {
+        case .carousel: return "rectangle.on.rectangle.angled"
         case .wallet: return "wallet.pass.fill"
         case .list: return "list.bullet"
+        case .compact: return "list.dash"
         case .grid: return "square.grid.2x2.fill"
         case .bars: return "chart.bar.doc.horizontal.fill"
+        case .mosaic: return "square.grid.3x1.below.line.grid.1x2.fill"
+        case .timeline: return "calendar.day.timeline.left"
         case .deck: return "rectangle.stack.fill"
+        }
+    }
+}
+
+/// Filtros rápidos de la pantalla de inicio.
+enum HomeFilter: String, CaseIterable, Identifiable {
+    case all, foreign, trials, shared, bills, oneTime, lowUse, overdue
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .all: return "Todas"
+        case .foreign: return "Otra moneda"
+        case .trials: return "Pruebas"
+        case .shared: return "Compartidas"
+        case .bills: return "Hogar"
+        case .oneTime: return "Únicos"
+        case .lowUse: return "Poco uso"
+        case .overdue: return "Vencidos"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .all: return "square.stack.fill"
+        case .foreign: return "globe"
+        case .trials: return "hourglass"
+        case .shared: return "person.2"
+        case .bills: return "house"
+        case .oneTime: return "1.circle"
+        case .lowUse: return "zzz"
+        case .overdue: return "exclamationmark.triangle"
         }
     }
 }
@@ -567,7 +605,7 @@ struct AppSettings: Codable, Hashable {
     var showCancelled: Bool = true
 
     // Apariencia
-    var cardStyle: CardStyle = .wallet
+    var cardStyle: CardStyle = .carousel
     var surface: SurfaceStyle = .gradient
     var background: BackgroundTheme = .system
     var accentHex: String = "#7C5CFF"
@@ -580,6 +618,10 @@ struct AppSettings: Codable, Hashable {
 
     // Seguridad
     var biometricLock: Bool = false
+    var hideAmounts: Bool = false
+
+    // Actualizaciones
+    var autoCheckUpdates: Bool = true
 
     var hasOnboarded: Bool = false
 
@@ -590,7 +632,7 @@ struct AppSettings: Codable, Hashable {
         case reminderHour, reminderMinute, trialReminderDays, weeklySummary, overdueReminders, badgeDueToday
         case calendarSync, calendarAlarmDaysBefore, calendarIncludeTrials
         case sortMode, showCancelled, cardStyle, surface, background, accentHex, scheme, showCents
-        case monthlyBudget, countOnlyMyShare, biometricLock, hasOnboarded
+        case monthlyBudget, countOnlyMyShare, biometricLock, hasOnboarded, hideAmounts, autoCheckUpdates
     }
 
     init(from decoder: Decoder) throws {
@@ -621,6 +663,8 @@ struct AppSettings: Codable, Hashable {
         countOnlyMyShare = c.value(.countOnlyMyShare, countOnlyMyShare)
         biometricLock = c.value(.biometricLock, biometricLock)
         hasOnboarded = c.value(.hasOnboarded, hasOnboarded)
+        hideAmounts = c.value(.hideAmounts, hideAmounts)
+        autoCheckUpdates = c.value(.autoCheckUpdates, autoCheckUpdates)
     }
 }
 

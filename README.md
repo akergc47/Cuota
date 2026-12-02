@@ -29,6 +29,27 @@ Con una Apple ID gratuita, la app y el widget cuentan como 2 identificadores de 
 
 ---
 
+## Actualizar sin reinstalar a mano
+
+Cada vez que subes cambios a GitHub, el workflow compila y publica una versión nueva en **Releases** junto con una “fuente” para **SideStore** o **AltStore**.
+
+1. El repositorio debe ser **público** (si es privado, SideStore/AltStore no pueden descargar el archivo).
+2. Instala Cuota una vez con SideStore o AltStore.
+3. En Cuota ve a **Ajustes › Actualizaciones › Agregar a SideStore** (o AltStore). También puedes copiar el enlace:
+   `https://github.com/TU_USUARIO/TU_REPO/releases/latest/download/altstore-source.json`
+4. Desde entonces, cuando haya versión nueva, Cuota te avisa y SideStore/AltStore la instala con un toque. Tus datos se conservan.
+
+iOS no permite que una app instalada por fuera de la App Store se reemplace a sí misma, por eso la instalación la hace SideStore/AltStore.
+
+## Widgets
+
+- **Cuota** (pequeño, mediano, grande): mantén presionado › *Editar widget* para elegir qué muestra (próximos cobros, pendientes, quién te debe o gasto del mes), el estilo y si lleva botones. Los botones marcan pagos, pasan al siguiente cobro y abren “Agregar”.
+- **Próximo cobro** (pantalla bloqueada): cuenta regresiva y botón para marcar pagado.
+- **Agregar gasto** (inicio y pantalla bloqueada): abre Cuota directo en agregar.
+- **Control “Nuevo gasto”** (iOS 18): para el Centro de Control o los botones de la pantalla bloqueada.
+- Se actualizan solos cada medianoche y cada vez que cambias algo.
+- Siri / Atajos: “Agregar gasto en Cuota” registra un gasto sin abrir la app.
+
 ## Funciones de la app original (todas incluidas)
 
 | Original | En Cuota |

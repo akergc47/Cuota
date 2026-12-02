@@ -23,13 +23,16 @@ struct HomeView: View {
     @State private var path = NavigationPath()
     @State private var sheet: HomeSheet? = nil
     @State private var search = ""
-    @State private var kindFilter: SubKind? = nil
+    @State private var filter: HomeFilter = .all
     @State private var showCancelled = false
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if let update = store.availableUpdate {
+                        UpdateBanner(update: update)
+                    }
                     if store.data.subscriptions.isEmpty {
                         EmptyHomeView(onCatalog: { sheet = .catalog },
                                       onImport: { sheet = .importShot },
@@ -42,6 +45,7 @@ struct HomeView: View {
                 .padding(.bottom, 40)
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: store.data.subscriptions.map(\.id))
             }
+            .scrollDismissesKeyboard(.immediately)
             .background(ThemeBackground(theme: store.data.settings.background))
             .navigationTitle("Cuota")
             .searchable(text: $search, prompt: "Buscar")
@@ -52,10 +56,19 @@ struct HomeView: View {
             .sheet(item: $sheet) { s in sheetView(s) }
             .onAppear(perform: openPending)
             .onChange(of: store.pendingOpenSubID) { openPending() }
+            .onChange(of: store.pendingAdd) { openPendingAdd() }
+            .onAppear(perform: openPendingAdd)
         }
     }
 
     private func openSub(_ id: UUID) { path.append(id) }
+
+    private func openPendingAdd() {
+        guard store.pendingAdd else { return }
+        store.pendingAdd = false
+        path = NavigationPath()
+        sheet = .catalog
+    }
 
     private func openPending() {
         guard let id = store.pendingOpenSubID else { return }
@@ -70,7 +83,17 @@ struct HomeView: View {
 
     private func filtered() -> [Subscription] {
         var list = store.data.subscriptions
-        if let k = kindFilter { list = list.filter { $0.kind == k } }
+        let home = store.data.settings.homeCurrency
+        switch filter {
+        case .all: break
+        case .foreign: list = list.filter { $0.currency != home }
+        case .trials: list = list.filter(\.trialIsRunning)
+        case .shared: list = list.filter(\.isShared)
+        case .bills: list = list.filter { $0.kind == .bill }
+        case .oneTime: list = list.filter { $0.kind == .oneTime }
+        case .lowUse: list = list.filter { $0.usage == .low || $0.usage == .medium }
+        case .overdue: list = list.filter { Billing.due($0)?.overdue == true }
+        }
         let q = Catalog.normalize(search)
         if !q.isEmpty {
             list = list.filter {
@@ -95,13 +118,7 @@ struct HomeView: View {
             SpendingBreakdownCard()
         }
 
-        Picker("Tipo", selection: $kindFilter) {
-            Text("Todo").tag(SubKind?.none)
-            Text("Suscripciones").tag(SubKind?.some(.subscription))
-            Text("Hogar").tag(SubKind?.some(.bill))
-            Text("Únicos").tag(SubKind?.some(.oneTime))
-        }
-        .pickerStyle(.segmented)
+        FilterChips(selection: $filter)
 
         if !overdue.isEmpty {
             SectionTitle(title: "Vencidos", symbol: "exclamationmark.triangle.fill", trailing: "\(overdue.count)")
@@ -175,6 +192,14 @@ struct HomeView: View {
             } label: {
                 Image(systemName: "line.3.horizontal.decrease.circle")
             }
+        }
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                store.data.settings.hideAmounts.toggle()
+            } label: {
+                Image(systemName: store.data.settings.hideAmounts ? "eye.slash" : "eye")
+            }
+            .accessibilityLabel("Ocultar montos")
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
@@ -534,5 +559,76 @@ struct ReorderView: View {
                 items = store.data.subscriptions.sorted { $0.sortIndex < $1.sortIndex }
             }
         }
+    }
+}
+
+// MARK: - Filtros rápidos
+
+struct FilterChips: View {
+    @Binding var selection: HomeFilter
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(HomeFilter.allCases) { f in
+                    let on = selection == f
+                    Button {
+                        withAnimation(.snappy) { selection = f }
+                    } label: {
+                        Label(f.label, systemImage: f.symbol)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .foregroundStyle(on ? Color(.systemBackground) : Color.primary)
+                            .background(on ? Color.primary : Color(.secondarySystemGroupedBackground), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.secondary.opacity(on ? 0 : 0.2), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 2)
+        }
+        .padding(.horizontal, -16)
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+// MARK: - Aviso de actualización
+
+struct UpdateBanner: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.openURL) private var openURL
+    let update: UpdateInfo
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: "arrow.down.app.fill").font(.title2).foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Nueva versión disponible").font(.headline)
+                    Text("\(update.version) · tienes la compilación \(UpdateChecker.currentBuild)")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { store.availableUpdate = nil } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+            HStack(spacing: 8) {
+                if let url = UpdateChecker.sideStoreURL(update.sourceURL) {
+                    Button("SideStore") { openURL(url) }.buttonStyle(.borderedProminent)
+                }
+                if let url = UpdateChecker.altStoreURL(update.sourceURL) {
+                    Button("AltStore") { openURL(url) }.buttonStyle(.bordered)
+                }
+                Button("Ver en GitHub") { openURL(update.ipaURL ?? update.pageURL) }.buttonStyle(.bordered)
+            }
+            .font(.subheadline.weight(.semibold))
+            .controlSize(.small)
+        }
+        .padding(14)
+        .panel(store.data.settings.surface)
     }
 }

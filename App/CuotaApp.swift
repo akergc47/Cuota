@@ -21,6 +21,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         NotificationManager.registerCategories()
+        // Siri, Atajos y controles que corren dentro de la app cambian el estado en memoria.
+        DataBridge.liveMutator = { change in
+            await MainActor.run { AppStore.shared.applyExternal(change) }
+        }
+        DataBridge.pendingActionHandler = {
+            await MainActor.run { AppStore.shared.consumePendingAction() }
+        }
         return true
     }
 

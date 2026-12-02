@@ -169,6 +169,18 @@ struct SubscriptionDetailView: View {
                     if let url = URL(string: "https://apps.apple.com/account/subscriptions") { openURL(url) }
                 }
             }
+            Menu {
+                Picker("¿Cuánto la usas?", selection: Binding(
+                    get: { s.usage },
+                    set: { store.setUsage(s.id, $0) })) {
+                    ForEach(UsageLevel.allCases) { u in Text(u.label).tag(u) }
+                }
+            } label: {
+                ActionTileLabel(title: s.usage == .unknown ? "¿Cuánto la usas?" : s.usage.label,
+                                symbol: "gauge.with.dots.needle.33percent",
+                                tint: s.usage == .low ? Color.orange : (s.usage == .medium ? Color.yellow : Color.purple))
+            }
+            .buttonStyle(PressableStyle())
             ShareLink(item: shareText(s)) {
                 ActionTileLabel(title: "Compartir", symbol: "square.and.arrow.up.fill", tint: .indigo)
             }

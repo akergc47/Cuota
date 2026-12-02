@@ -296,9 +296,15 @@ struct Ledger {
         return total
     }
 
-    /// Lo que podrías ahorrar al año si cancelas lo que casi no usas.
-    var potentialSavingsPerYear: Double {
+    /// Lo que podrías ahorrar al año si cancelas lo que casi no usas o usas solo a veces.
+    var potentialSavingsPerYear: Double { lowUsagePerYear + mediumUsagePerYear }
+
+    var lowUsagePerYear: Double {
         recurringActive.filter { $0.usage == .low }.reduce(0) { $0 + monthly($1) * 12 }
+    }
+
+    var mediumUsagePerYear: Double {
+        recurringActive.filter { $0.usage == .medium }.reduce(0) { $0 + monthly($1) * 12 }
     }
 
     /// Lo que recuperas al año por compartir planes.
@@ -341,7 +347,11 @@ struct Ledger {
 // MARK: - Formato
 
 enum Fmt {
+    /// Modo privado: oculta los montos en toda la app y en los widgets.
+    static var hideAmounts = false
+
     static func money(_ value: Double, _ code: String, cents: Bool = true) -> String {
+        if hideAmounts { return "$ •••" }
         let digits = cents ? 2 : 0
         return value.formatted(.currency(code: code).precision(.fractionLength(digits)))
     }
@@ -355,6 +365,17 @@ enum Fmt {
         case let x where x > 1: return "En \(x) días"
         default: return "Hace \(-d) días"
         }
+    }
+
+    /// "en 3 días", "en 5 semanas", "en 2 meses".
+    static func relativeLong(_ date: Date, from now: Date = Date()) -> String {
+        let d = Billing.daysUntil(date, from: now)
+        if d < 0 { return "Vencido" }
+        if d == 0 { return "Cobra hoy" }
+        if d == 1 { return "Cobra mañana" }
+        if d < 14 { return "Cobra en \(d) días" }
+        if d < 60 { return "Cobra en \(d / 7) semanas" }
+        return "Cobra en \(d / 30) meses"
     }
 
     static func shortDate(_ date: Date) -> String {

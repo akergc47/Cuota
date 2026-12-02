@@ -29,21 +29,6 @@ struct SettingsView: View {
         let st = store.data.settings
         NavigationStack {
             Form {
-                Section {
-                    HStack(spacing: 14) {
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.tint)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Cuota completa").font(.headline)
-                            Text("Todo desbloqueado: suscripciones ilimitadas, importar desde capturas, respaldos, todos los estilos, fondos e íconos.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-
                 Section("Dinero") {
                     Button { showCurrency = true } label: {
                         LabeledContent("Moneda principal") {
@@ -72,7 +57,8 @@ struct SettingsView: View {
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 130)
-                            .onSubmit(saveBudget)
+                            .submitLabel(.done)
+                            .onSubmit { saveBudget(); hideKeyboard() }
                             .onChange(of: budgetText) { saveBudget() }
                     }
                     Toggle("Sumar solo mi parte de lo compartido", isOn: $store.data.settings.countOnlyMyShare)
@@ -116,6 +102,14 @@ struct SettingsView: View {
                     Text("Tus datos se guardan solo en este iPhone. Cuota no se conecta a tu banco, no pide contraseñas, no mueve dinero y no tiene anuncios. Lo único que consulta en internet son los tipos de cambio del día.")
                 }
 
+                Section {
+                    Toggle(isOn: $store.data.settings.hideAmounts) {
+                        Label("Ocultar montos (modo privado)", systemImage: "eye.slash")
+                    }
+                }
+
+                UpdatesSection()
+
                 Section("Datos") {
                     NavigationLink { DataSettingsView() } label: {
                         Label("Respaldo, importar y exportar a Excel", systemImage: "externaldrive.fill")
@@ -131,8 +125,16 @@ struct SettingsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.immediately)
             .background(ThemeBackground(theme: st.background))
             .navigationTitle("Ajustes")
+            .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Listo") { hideKeyboard() }
+                    .font(.body.weight(.semibold))
+            }
+            }
             .sheet(isPresented: $showCurrency) {
                 CurrencyPickerView(selection: $store.data.settings.homeCurrency)
             }
@@ -638,5 +640,58 @@ struct DataSettingsView: View {
             exportName = "Cuota-suscripciones-\(Backup.fileStamp)"
         }
         showExporter = true
+    }
+}
+
+// MARK: - Actualizaciones
+
+struct UpdatesSection: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Section {
+            LabeledContent("Versión instalada", value: "\(UpdateChecker.currentVersion) (\(UpdateChecker.currentBuild))")
+            if let update = store.availableUpdate {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Disponible: \(update.version)", systemImage: "arrow.down.app.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.tint)
+                    if !update.notes.isEmpty {
+                        Text(update.notes).font(.caption).foregroundStyle(.secondary).lineLimit(4)
+                    }
+                }
+            }
+            Button {
+                Task { await store.checkForUpdates(force: true) }
+            } label: {
+                HStack {
+                    Label("Buscar actualización", systemImage: "arrow.triangle.2.circlepath")
+                    if store.isCheckingUpdate { Spacer(); ProgressView() }
+                }
+            }
+            .disabled(store.isCheckingUpdate)
+            Toggle("Revisar automáticamente", isOn: $store.data.settings.autoCheckUpdates)
+            if let source = UpdateChecker.sourceURL {
+                if let url = UpdateChecker.sideStoreURL(source) {
+                    Button { openURL(url) } label: { Label("Agregar a SideStore", systemImage: "plus.app") }
+                }
+                if let url = UpdateChecker.altStoreURL(source) {
+                    Button { openURL(url) } label: { Label("Agregar a AltStore", systemImage: "plus.app") }
+                }
+                Button {
+                    UIPasteboard.general.string = source.absoluteString
+                    store.showToast("Enlace de la fuente copiado")
+                } label: { Label("Copiar enlace de la fuente", systemImage: "doc.on.doc") }
+            }
+        } header: {
+            Text("Actualizaciones")
+        } footer: {
+            if UpdateChecker.repo == nil {
+                Text("Esta compilación no trae el repositorio. Compílala con el workflow de GitHub para activar las actualizaciones.")
+            } else {
+                Text("Cada vez que subes cambios a GitHub se publica una versión nueva. Agrega la fuente una vez en SideStore o AltStore y desde ahí se actualiza con un toque, sin perder tus datos.")
+            }
+        }
     }
 }

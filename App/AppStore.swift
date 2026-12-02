@@ -8,17 +8,80 @@ final class AppStore: ObservableObject {
     static let shared = AppStore()
 
     @Published var data: AppData {
-        didSet { scheduleSave() }
+        didSet {
+            Fmt.hideAmounts = data.settings.hideAmounts
+            if !suppressSave { scheduleSave() }
+        }
     }
     @Published var isRefreshingRates = false
     @Published var toast: String? = nil
     @Published var pendingOpenSubID: UUID? = nil
+    @Published var pendingAdd = false
+    @Published var availableUpdate: UpdateInfo? = nil
+    @Published var isCheckingUpdate = false
 
     private var saveTask: Task<Void, Never>? = nil
+    private var suppressSave = false
+    private var lastDiskStamp: Date? = nil
+    private var lastUpdateCheck: Date? = nil
 
     init() {
         SharedStore.migrateIfNeeded()
         data = SharedStore.load()
+        lastDiskStamp = SharedStore.modificationDate()
+        Fmt.hideAmounts = data.settings.hideAmounts
+    }
+
+    /// Cambios que llegan desde Siri/Atajos mientras la app vive en memoria.
+    func applyExternal(_ change: (inout AppData) -> Void) {
+        var d = data
+        change(&d)
+        suppressSave = true
+        data = d
+        suppressSave = false
+        SharedStore.save(d)
+        lastDiskStamp = SharedStore.modificationDate()
+        WidgetCenter.shared.reloadAllTimelines()
+        Task { await NotificationManager.reschedule(d) }
+    }
+
+    /// Si un widget cambió el archivo (por ejemplo, “Marcar pagado”), se recarga.
+    func reloadIfChangedOnDisk() {
+        guard saveTask == nil, let stamp = SharedStore.modificationDate() else { return }
+        if let last = lastDiskStamp, stamp.timeIntervalSince(last) < 0.5 { return }
+        suppressSave = true
+        data = SharedStore.load()
+        suppressSave = false
+        lastDiskStamp = stamp
+    }
+
+    /// Acción pendiente pedida por un widget o control (por ahora: agregar gasto).
+    func consumePendingAction() {
+        let defaults = SharedStore.sharedDefaults
+        if defaults.string(forKey: SharedStore.pendingActionKey) == "add" {
+            defaults.removeObject(forKey: SharedStore.pendingActionKey)
+            pendingAdd = true
+        }
+    }
+
+    func checkForUpdates(force: Bool = false) async {
+        if !force {
+            guard data.settings.autoCheckUpdates else { return }
+            if let last = lastUpdateCheck, Date().timeIntervalSince(last) < 6 * 3600 { return }
+        }
+        isCheckingUpdate = true
+        defer { isCheckingUpdate = false }
+        lastUpdateCheck = Date()
+        do {
+            availableUpdate = try await UpdateChecker.latest()
+            if force && availableUpdate == nil { showToast("Ya tienes la versión más reciente") }
+        } catch {
+            if force { showToast(UpdateChecker.repo == nil ? "Esta copia no sabe de qué repositorio viene" : "No se pudo revisar: \(error.localizedDescription)") }
+        }
+    }
+
+    func setUsage(_ id: UUID, _ usage: UsageLevel) {
+        update(id) { s in s.usage = usage }
     }
 
     var settings: AppSettings {
@@ -44,8 +107,10 @@ final class AppStore: ObservableObject {
     }
 
     func persistNow() async {
+        saveTask = nil
         let snapshot = data
         SharedStore.save(snapshot)
+        lastDiskStamp = SharedStore.modificationDate()
         WidgetCenter.shared.reloadAllTimelines()
         await NotificationManager.reschedule(snapshot)
         await NotificationManager.updateBadge(snapshot)
@@ -54,12 +119,15 @@ final class AppStore: ObservableObject {
 
     /// Al volver a la app: tasas del día, notificaciones al día y respaldo automático.
     func onForeground() async {
+        reloadIfChangedOnDisk()
+        consumePendingAction()
         await refreshRatesIfNeeded()
         CalendarManager.shared.refreshStatus()
         await NotificationManager.reschedule(data)
         await NotificationManager.updateBadge(data)
         CalendarManager.shared.syncAll(data)
         Backup.autoBackupIfNeeded(data)
+        await checkForUpdates()
     }
 
     func showToast(_ text: String) {

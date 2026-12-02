@@ -57,7 +57,26 @@ struct SubMenuItems: View {
         } else {
             Button { store.setStatus(sub.id, .active) } label: { Label("Reactivar", systemImage: "play.circle") }
         }
+        UsageMenu(sub: sub)
         Button { store.duplicate(sub.id) } label: { Label("Duplicar", systemImage: "plus.square.on.square") }
+    }
+}
+
+/// Submenú “¿Cuánto la usas?” (alimenta el cálculo de “Podrías ahorrar”).
+struct UsageMenu: View {
+    @EnvironmentObject var store: AppStore
+    let sub: Subscription
+
+    var body: some View {
+        Menu {
+            Picker("¿Cuánto la usas?", selection: Binding(
+                get: { sub.usage },
+                set: { store.setUsage(sub.id, $0) })) {
+                ForEach(UsageLevel.allCases) { u in Text(u.label).tag(u) }
+            }
+        } label: {
+            Label("¿Cuánto la usas? · \(sub.usage.label)", systemImage: "gauge.with.dots.needle.33percent")
+        }
     }
 }
 
@@ -70,10 +89,14 @@ struct SubscriptionCollection: View {
 
     var body: some View {
         switch store.data.settings.cardStyle {
+        case .carousel: CarouselStyleView(subs: subs, onOpen: onOpen)
         case .wallet: WalletStackView(subs: subs, onOpen: onOpen)
         case .list: ListStyleView(subs: subs, onOpen: onOpen)
+        case .compact: CompactStyleView(subs: subs, onOpen: onOpen)
         case .grid: GridStyleView(subs: subs, onOpen: onOpen)
         case .bars: BarsStyleView(subs: subs, onOpen: onOpen)
+        case .mosaic: MosaicStyleView(subs: subs, onOpen: onOpen)
+        case .timeline: TimelineStyleView(subs: subs, onOpen: onOpen)
         case .deck: DeckStyleView(subs: subs, onOpen: onOpen)
         }
     }

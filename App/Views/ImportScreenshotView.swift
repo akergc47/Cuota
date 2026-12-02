@@ -53,9 +53,16 @@ struct ImportScreenshotView: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Importar captura")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Listo") { hideKeyboard() }
+                    .font(.body.weight(.semibold))
+            }
+
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar", action: onFinish) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Agregar \(selectedCount)") { importSelected() }

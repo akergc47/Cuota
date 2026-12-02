@@ -189,7 +189,12 @@ struct StatsView: View {
     // MARK: Ahorro
 
     private func savings(_ ledger: Ledger, _ st: AppSettings) -> some View {
-        let low = ledger.recurringActive.filter { $0.usage == .low }
+        let rank: (Subscription) -> Int = { $0.usage == .low ? 0 : 1 }
+        let low = ledger.recurringActive.filter { $0.usage == .low || $0.usage == .medium }
+            .sorted { a, b in
+                if rank(a) != rank(b) { return rank(a) < rank(b) }
+                return ledger.monthly(a) > ledger.monthly(b)
+            }
         return VStack(alignment: .leading, spacing: 12) {
             Text("Ahorro").font(.headline)
             HStack(spacing: 8) {
@@ -201,17 +206,25 @@ struct StatsView: View {
                 StatChip(title: "Recuperas al compartir", value: money(ledger.sharedRecoveryPerYear, st), symbol: "person.2.fill", tint: .indigo)
             }
             if low.isEmpty {
-                Text("Marca en cada suscripción cuánto la usas y aquí verás cuáles conviene cancelar.")
+                Text("Mantén presionada una suscripción (o ábrela) y elige “¿Cuánto la usas?”. Las que marques como “Casi no la uso” o “A veces” se suman aquí.")
                     .font(.footnote).foregroundStyle(.secondary)
             } else {
-                Text("Casi no usas:").font(.subheadline.weight(.semibold))
+                HStack {
+                    Text("Casi no la uso: \(money(ledger.lowUsagePerYear, st))/año").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    Spacer()
+                    Text("A veces: \(money(ledger.mediumUsagePerYear, st))/año").font(.caption.weight(.semibold)).foregroundStyle(.yellow)
+                }
                 ForEach(low) { s in
                     NavigationLink(value: s.id) {
                         HStack {
                             ServiceIconView(sub: s, size: 26)
-                            Text(s.name).font(.subheadline).foregroundStyle(Color.primary)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(s.name).font(.subheadline).foregroundStyle(Color.primary)
+                                Text(s.usage.label).font(.caption2).foregroundStyle(.secondary)
+                            }
                             Spacer()
-                            Text(money(ledger.monthly(s) * 12, st) + "/año").font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+                            Text(money(ledger.monthly(s) * 12, st) + "/año").font(.subheadline.weight(.semibold))
+                                .foregroundStyle(s.usage == .low ? Color.orange : Color.yellow)
                         }
                     }
                     .buttonStyle(.plain)

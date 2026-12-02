@@ -63,6 +63,19 @@ enum SharedStore {
         }
     }
 
+    /// Fecha de la última escritura del archivo (para saber si un widget lo cambió).
+    static func modificationDate() -> Date? {
+        let attrs = try? FileManager.default.attributesOfItem(atPath: dataURL.path)
+        return attrs?[.modificationDate] as? Date
+    }
+
+    /// Preferencias pequeñas compartidas con el widget (página actual, acciones pendientes).
+    static var sharedDefaults: UserDefaults {
+        UserDefaults(suiteName: appGroupID) ?? .standard
+    }
+
+    static let pendingActionKey = "cuota.pendingAction"
+
     /// Si la app se instaló primero sin App Group y luego se firmó con él, mueve los datos.
     static func migrateIfNeeded() {
         guard let group = groupDirectory else { return }
@@ -71,6 +84,25 @@ enum SharedStore {
         let old = localDirectory.appendingPathComponent(fileName)
         if !fm.fileExists(atPath: target.path), fm.fileExists(atPath: old.path) {
             try? fm.copyItem(at: old, to: target)
+        }
+    }
+}
+
+
+/// Punto único para cambiar los datos desde widgets, Siri o Atajos.
+/// Dentro de la app se aplica al estado en memoria; en el widget se lee y escribe el archivo.
+enum DataBridge {
+    static var liveMutator: ((@escaping (inout AppData) -> Void) async -> Void)? = nil
+    /// Avisa a la app (si está abierta) que hay una acción pendiente, como "agregar gasto".
+    static var pendingActionHandler: (() async -> Void)? = nil
+
+    static func mutate(_ change: @escaping (inout AppData) -> Void) async {
+        if let live = liveMutator {
+            await live(change)
+        } else {
+            var d = SharedStore.load()
+            change(&d)
+            SharedStore.save(d)
         }
     }
 }

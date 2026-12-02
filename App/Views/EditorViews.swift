@@ -131,6 +131,7 @@ struct EditSubscriptionView: View {
             if s.kind != .oneTime { sharingSection }
             moreSection
         }
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle(isNew ? "Nueva" : "Editar")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -139,6 +140,11 @@ struct EditSubscriptionView: View {
                 Button("Guardar", action: save)
                     .font(.body.weight(.semibold))
                     .disabled(s.name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Listo") { hideKeyboard() }
+                    .font(.body.weight(.semibold))
             }
         }
         .sheet(isPresented: $showIconPicker) { IconPickerView(sub: $s) }
@@ -294,9 +300,6 @@ struct EditSubscriptionView: View {
                 ForEach(PaymentMethodKind.allCases) { m in Label(m.label, systemImage: m.symbol).tag(m) }
             }
             TextField("Detalle (ej. Visa •••• 1234)", text: $s.paymentLabel)
-            Picker("¿Cuánto la usas?", selection: $s.usage) {
-                ForEach(UsageLevel.allCases) { u in Text(u.label).tag(u) }
-            }
         }
     }
 
@@ -523,6 +526,8 @@ struct IconPickerView: View {
                 .multilineTextAlignment(.center)
                 .padding()
                 .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .submitLabel(.done)
+                .onSubmit { hideKeyboard() }
                 .onChange(of: emojiText) {
                     if let last = emojiText.last {
                         let one = String(last)
