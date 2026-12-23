@@ -27,7 +27,12 @@ jobs:
           xcodebuild -version
 
       - name: Instalar XcodeGen y ldid
-        run: brew install xcodegen ldid
+        run: |
+          brew install xcodegen
+          # Homebrew ya no soporta bien las Mac Intel: ldid se baja del proyecto oficial.
+          curl -fsSL -o /usr/local/bin/ldid https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_macosx_x86_64
+          chmod +x /usr/local/bin/ldid
+          command -v xcodegen ldid
 
       - name: Generar el proyecto de Xcode
         run: xcodegen generate
@@ -54,7 +59,6 @@ jobs:
           test -d build/Build/Products/Release-iphoneos/Cuota.app
 
       - name: Incrustar permisos (App Group para el widget)
-        continue-on-error: true
         run: |
           APP=build/Build/Products/Release-iphoneos/Cuota.app
           if [ -d "$APP/PlugIns/CuotaWidget.appex" ]; then
