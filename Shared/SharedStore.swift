@@ -47,6 +47,11 @@ enum SharedStore {
         return dir
     }
 
+    /// Imagen 3D de un gasto que la app deja lista para el widget.
+    static func iconURL(_ id: UUID) -> URL {
+        (groupDirectory ?? localDirectory).appendingPathComponent("icono-\(id.uuidString).png")
+    }
+
     static var dataURL: URL {
         (groupDirectory ?? localDirectory).appendingPathComponent(fileName)
     }

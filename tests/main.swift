@@ -37,4 +37,27 @@ let m = SavingsData.milestones(now: now, calendar: cal)
 check(cal.component(.year, from: m.mid) == 2027 && cal.component(.month, from: m.mid) == 6, "medio año")
 check(cal.component(.year, from: m.end) == 2027 && cal.component(.month, from: m.end) == 12, "fin de año")
 
+// Widgets: al pagar, pausar, cancelar o agregar
+let today = Calendar.current.startOfDay(for: Date())
+func inDays(_ n: Int) -> Date { Calendar.current.date(byAdding: .day, value: n, to: today)! }
+var data = AppData()
+data.settings.homeCurrency = "MXN"
+var a = Subscription(name: "A", amount: 100, currency: "MXN", firstChargeDate: inDays(3))
+var b = Subscription(name: "B", amount: 50, currency: "MXN", firstChargeDate: inDays(3))
+data.subscriptions = [a, b]
+var pend = Ledger(data: data).pendingCharges
+check(pend.map { $0.sub.name } == ["A", "B"] && Billing.sameDay(pend[0].date, pend[1].date), "dos el mismo día")
+a.payments = [PaymentRecord(dueDate: inDays(3), amount: 100, currency: "MXN")]
+data.subscriptions = [a, b]
+pend = Ledger(data: data).pendingCharges
+check(pend.count == 2 && pend[0].sub.name == "B" && pend[1].date > inDays(20), "al pagar pasa al siguiente")
+b.status = .paused; b.pausedDate = Date()
+data.subscriptions = [a, b]
+check(Ledger(data: data).pendingCharges.map { $0.sub.name } == ["A"], "pausado no aparece")
+b.status = .cancelled; b.cancelledDate = Date()
+data.subscriptions = [a, b]
+check(Ledger(data: data).pendingCharges.map { $0.sub.name } == ["A"], "cancelado no aparece")
+data.subscriptions = [a, Subscription(name: "C", amount: 10, currency: "MXN", firstChargeDate: inDays(1))]
+check(Ledger(data: data).pendingCharges.first?.sub.name == "C", "uno nuevo aparece")
+
 exit(failures == 0 ? 0 : 1)

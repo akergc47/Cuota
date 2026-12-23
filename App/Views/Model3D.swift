@@ -427,3 +427,35 @@ struct Model3DPicker: View {
         }
     }
 }
+
+/// Deja en el App Group una imagen de cada figura, porque los widgets no pueden dibujar en 3D.
+@MainActor
+enum WidgetIcons {
+    private static var written: [UUID: String] = [:]
+
+    static func export(_ subs: [Subscription]) {
+        // El 3D no se puede dibujar con la app en segundo plano.
+        guard UIApplication.shared.applicationState != .background else { return }
+        for sub in subs {
+            let kind = Model3DKind.resolve(sub)
+            let url = SharedStore.iconURL(sub.id)
+            if kind == .none {
+                try? FileManager.default.removeItem(at: url)
+                written[sub.id] = nil
+                continue
+            }
+            let key = Builder.key(kind, sub)
+            if written[sub.id] == key { continue }
+            let full = SnapshotCache.image(kind, sub)
+            let size = CGSize(width: 240, height: 240)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                full.draw(in: CGRect(origin: .zero, size: size))
+            }
+            if let data = small.pngData(), (try? data.write(to: url, options: [.atomic])) != nil {
+                written[sub.id] = key
+            }
+        }
+    }
+}

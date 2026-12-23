@@ -111,6 +111,7 @@ final class AppStore: ObservableObject {
         let snapshot = data
         SharedStore.save(snapshot)
         lastDiskStamp = SharedStore.modificationDate()
+        WidgetIcons.export(snapshot.subscriptions)
         WidgetCenter.shared.reloadAllTimelines()
         await NotificationManager.reschedule(snapshot)
         await NotificationManager.updateBadge(snapshot)
@@ -122,6 +123,8 @@ final class AppStore: ObservableObject {
         reloadIfChangedOnDisk()
         consumePendingAction()
         await refreshRatesIfNeeded()
+        WidgetIcons.export(data.subscriptions)
+        WidgetCenter.shared.reloadAllTimelines()
         CalendarManager.shared.refreshStatus()
         await NotificationManager.reschedule(data)
         await NotificationManager.updateBadge(data)

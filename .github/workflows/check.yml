@@ -14,10 +14,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Probar los cálculos de ahorro
+      - name: Probar los cálculos
         run: |
-          swiftc Shared/Savings.swift tests/main.swift -o savings-tests
-          ./savings-tests
+          swiftc Shared/Models.swift Shared/Billing.swift Shared/Savings.swift tests/main.swift -o savings-tests
+          ./savings-tests > tests.log 2>&1 || { grep -E "FALLA|error:" tests.log | head -n 10 | while read -r l; do echo "::error::$l"; done; cat tests.log; exit 1; }
+          cat tests.log
       - name: Elegir el Xcode más nuevo (estable)
         run: |
           XC=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -n 1)

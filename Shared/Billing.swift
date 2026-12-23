@@ -263,7 +263,27 @@ struct Ledger {
 
     var remainingThisMonth: Double {
         let today = Billing.cal.startOfDay(for: now)
-        return thisMonthCharges.filter { $0.date >= today }.reduce(0) { $0 + $1.homeAmount }
+        return thisMonthCharges
+            .filter { $0.date >= today && !Billing.isPaid($0.sub, on: $0.date) }
+            .reduce(0) { $0 + $1.homeAmount }
+    }
+
+    /// El siguiente cobro SIN pagar de cada gasto activo (si ya pagaste uno, sigue el que viene).
+    var pendingCharges: [Charge] {
+        var list: [Charge] = []
+        for s in active {
+            guard let due = Billing.due(s, now: now) else { continue }
+            var date = due.date
+            if Billing.isPaid(s, on: date) {
+                guard let next = Billing.upcoming(s, count: 24, from: now).first(where: { !Billing.isPaid(s, on: $0) })
+                else { continue }
+                date = next
+            }
+            var amt = Billing.chargeAmount(s, on: date)
+            if onlyMine && s.isShared { amt = max(0, amt - s.othersShare) }
+            list.append(Charge(sub: s, date: date, amount: amt, homeAmount: toHome(amt, s.currency)))
+        }
+        return list.sorted { $0.date == $1.date ? $0.sub.name < $1.sub.name : $0.date < $1.date }
     }
 
     /// Lo que las personas con las que compartes te deben en el periodo actual.

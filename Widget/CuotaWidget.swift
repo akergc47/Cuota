@@ -17,9 +17,7 @@ struct CuotaEntry: TimelineEntry {
     var settings: AppSettings { data.settings }
 
     /// Cobros pendientes: vencidos + próximos que aún no se marcan pagados.
-    var upcoming: [Charge] {
-        ledger.nextCharges.filter { !Billing.isPaid($0.sub, on: $0.date) }
-    }
+    var upcoming: [Charge] { ledger.pendingCharges }
 }
 
 enum WidgetData {
@@ -661,6 +659,10 @@ struct AddExpenseControl: ControlWidget {
 @main
 struct CuotaWidgetBundle: WidgetBundle {
     var body: some Widget {
+        NextChargeWidget()
+        MonthSpendWidget()
+        UpcomingFourWidget()
+        SummaryWidget()
         MainWidget()
         LockScreenWidget()
         QuickAddWidget()
