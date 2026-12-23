@@ -32,8 +32,8 @@ struct RootView: View {
                 CalendarTabView()
                     .tabItem { Label("Calendario", systemImage: "calendar") }
                     .tag(1)
-                SharedView()
-                    .tabItem { Label("Compartidos", systemImage: "person.2.fill") }
+                StudioView()
+                    .tabItem { Label("Estudio", systemImage: "paintbrush.pointed.fill") }
                     .tag(2)
                 StatsView()
                     .tabItem { Label("Estadísticas", systemImage: "chart.pie.fill") }
@@ -103,7 +103,9 @@ struct RootView: View {
                 tab = 0
                 store.pendingAdd = true
             case "calendar": tab = 1
-            case "shared": tab = 2
+            case "shared":
+                tab = 0
+                store.pendingShared = true
             case "stats": tab = 3
             default: tab = 0
             }

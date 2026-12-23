@@ -17,6 +17,7 @@ final class AppStore: ObservableObject {
     @Published var toast: String? = nil
     @Published var pendingOpenSubID: UUID? = nil
     @Published var pendingAdd = false
+    @Published var pendingShared = false
     @Published var availableUpdate: UpdateInfo? = nil
     @Published var isCheckingUpdate = false
 

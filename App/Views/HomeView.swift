@@ -26,6 +26,7 @@ struct HomeView: View {
     @State private var filter: HomeFilter = .all
     @State private var showCancelled = false
     @State private var showSettings = false
+    @State private var showShared = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -55,6 +56,12 @@ struct HomeView: View {
                 SubscriptionDetailView(subID: id)
             }
             .sheet(item: $sheet) { s in sheetView(s) }
+            .sheet(isPresented: $showShared) {
+                SharedView(onClose: { showShared = false })
+                    .environmentObject(store)
+            }
+            .onAppear { openSharedIfPending() }
+            .onChange(of: store.pendingShared) { openSharedIfPending() }
             .sheet(isPresented: $showSettings) {
                 SettingsView(onClose: { showSettings = false })
                     .environmentObject(store)
@@ -177,6 +184,12 @@ struct HomeView: View {
 
     // MARK: - Barra superior
 
+    private func openSharedIfPending() {
+        guard store.pendingShared else { return }
+        store.pendingShared = false
+        showShared = true
+    }
+
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Menu {
@@ -209,6 +222,10 @@ struct HomeView: View {
                 Image(systemName: store.data.settings.hideAmounts ? "eye.slash" : "eye")
             }
             .accessibilityLabel("Ocultar montos")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { showShared = true } label: { Image(systemName: "person.2") }
+                .accessibilityLabel("Compartidos")
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button { showSettings = true } label: { Image(systemName: "gearshape") }

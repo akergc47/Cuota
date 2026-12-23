@@ -659,6 +659,7 @@ struct AddExpenseControl: ControlWidget {
 @main
 struct CuotaWidgetBundle: WidgetBundle {
     var body: some Widget {
+        SelectedWidgets().body
         NextChargeWidget()
         MonthSpendWidget()
         UpcomingFourWidget()

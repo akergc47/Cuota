@@ -3,6 +3,7 @@ import SwiftUI
 /// Gastos compartidos: quién te debe, de qué y si ya pagó.
 struct SharedView: View {
     @EnvironmentObject var store: AppStore
+    var onClose: (() -> Void)? = nil
 
     struct Item: Identifiable {
         var id: String { sub.id.uuidString + member.id.uuidString }
@@ -68,6 +69,11 @@ struct SharedView: View {
             }
             .background(ThemeBackground(theme: st.background))
             .navigationTitle("Compartidos")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    if let onClose { Button("Cerrar", action: onClose) }
+                }
+            }
             .navigationDestination(for: UUID.self) { id in SubscriptionDetailView(subID: id) }
         }
     }
