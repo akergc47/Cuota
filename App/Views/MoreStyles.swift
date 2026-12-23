@@ -146,7 +146,7 @@ struct CarouselCard: View {
             .background(Color.white.opacity(0.92), in: Capsule())
 
             Spacer(minLength: 0)
-            Icon3DView(sub: sub, size: 170, live: live)
+            Icon3DView(sub: sub, size: 148, live: live)
                 .shadow(color: .black.opacity(0.25), radius: 12, y: 10)
             Spacer(minLength: 0)
 

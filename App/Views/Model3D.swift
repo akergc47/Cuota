@@ -51,7 +51,7 @@ enum Model3DKind: String, CaseIterable, Identifiable {
             (.gamepad, ["xbox", "playstation", "game pass", "nintendo", "steam"]),
             (.music, ["spotify", "music", "deezer", "tidal"]),
             (.play, ["netflix", "disney", "hbo", "max", "prime video", "youtube", "crunchyroll", "vix", "paramount"]),
-            (.cloud, ["icloud", "drive", "dropbox", "one"])
+            (.cloud, ["icloud", "drive", "dropbox"])
         ]
         for (kind, keys) in words where keys.contains(where: { (name + " ").contains($0) }) { return kind }
         switch sub.category {
@@ -295,6 +295,7 @@ private enum Builder {
 
     static func scene(_ kind: Model3DKind, sub: Subscription, spinning: Bool) -> SCNScene {
         let scene = SCNScene()
+        scene.background.contents = UIColor.clear
         let model = model(kind, sub: sub)
         model.eulerAngles = SCNVector3(0.12, -0.42, 0)
         scene.rootNode.addChildNode(model)
