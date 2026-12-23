@@ -161,8 +161,12 @@ enum Billing {
 
     /// Monto típico: para recibos variables es el promedio de los últimos 3 pagos.
     static func typicalAmount(_ s: Subscription) -> Double {
-        guard s.isVariable, !s.payments.isEmpty else { return s.amount }
-        let last = s.payments.sorted { $0.dueDate > $1.dueDate }.prefix(3)
+        guard s.isVariable else { return s.amount }
+        // Después de un cambio, los pagos anteriores ya no representan lo que gastas.
+        let since = s.changes.map(\.date).max().map { cal.startOfDay(for: $0) }
+        let valid = s.payments.filter { p in since.map { p.date >= $0 } ?? true }
+        guard !valid.isEmpty else { return s.amount }
+        let last = valid.sorted { $0.dueDate > $1.dueDate }.prefix(3)
         return last.reduce(0) { $0 + $1.amount } / Double(last.count)
     }
 

@@ -202,6 +202,7 @@ final class AppStore: ObservableObject {
         dup.name += " (copia)"
         dup.payments = []
         dup.priceHistory = []
+        dup.changes = []
         upsert(dup)
     }
 

@@ -354,6 +354,8 @@ struct Subscription: Codable, Identifiable, Hashable {
 
     var payments: [PaymentRecord] = []
     var priceHistory: [PriceChange] = []
+    /// Cambios hechos para ahorrar (ver `ChangeSavings`).
+    var changes: [ExpenseChange] = []
 
     var sortIndex: Int = 0
     var createdAt: Date = Date()
@@ -372,7 +374,7 @@ struct Subscription: Codable, Identifiable, Hashable {
         case iconSymbol, iconEmoji, iconImageData, colorHex, model3D
         case paymentMethod, paymentLabel, notes, url, usage
         case remindersEnabled, customReminderDays, isShared, members
-        case payments, priceHistory, sortIndex, createdAt
+        case payments, priceHistory, changes, sortIndex, createdAt
     }
 
     init(from decoder: Decoder) throws {
@@ -411,6 +413,7 @@ struct Subscription: Codable, Identifiable, Hashable {
         members = c.value(.members, members)
         payments = c.value(.payments, payments)
         priceHistory = c.value(.priceHistory, priceHistory)
+        changes = c.value(.changes, changes)
         sortIndex = c.value(.sortIndex, sortIndex)
         createdAt = c.value(.createdAt, createdAt)
     }

@@ -97,8 +97,14 @@ struct EditSubscriptionView: View {
     @State private var useCustomReminders: Bool
     @State private var showIconPicker = false
     @State private var showCurrencyPicker = false
+    /// nil = automático: se registra si gastas menos.
+    @State private var recordChoice: Bool? = nil
+    @State private var changeDate = Date()
+    @State private var changeNote = ""
+    private let original: Subscription
 
     init(draft: Subscription, isNew: Bool, onFinish: @escaping () -> Void) {
+        original = draft
         _s = State(initialValue: draft)
         self.isNew = isNew
         self.onFinish = onFinish
@@ -125,6 +131,7 @@ struct EditSubscriptionView: View {
             headerSection
             priceSection
             cycleSection
+            if monthlyDifference != 0 { changeSection }
             if s.kind != .oneTime { trialSection }
             categorySection
             remindersSection
@@ -265,6 +272,37 @@ struct EditSubscriptionView: View {
         }
     }
 
+    /// Lo que cambia tu gasto al mes (positivo = ahorras). 0 si no aplica.
+    private var monthlyDifference: Double {
+        guard !isNew, s.kind != .oneTime, original.kind != .oneTime, s.currency == original.currency else { return 0 }
+        // Un recibo variable solo cuenta si tocaste el monto o la frecuencia.
+        if amount == original.amount && s.cycleUnit == original.cycleUnit && s.cycleCount == original.cycleCount { return 0 }
+        let diff = ChangeSavings.monthlyAmount(original) - amount * Billing.monthlyFactor(s)
+        return abs(diff) < 0.01 ? 0 : diff
+    }
+
+    private var recordsChange: Bool { recordChoice ?? (monthlyDifference > 0) }
+
+    private var changeSection: some View {
+        let diff = monthlyDifference
+        let value = Fmt.money(abs(diff), s.currency)
+        let year = Fmt.money(abs(diff) * 12, s.currency)
+        return Section {
+            Label(diff > 0 ? "Ahorras \(value) al mes (\(year) al año)" : "Gastas \(value) más al mes (\(year) al año)",
+                  systemImage: diff > 0 ? "arrow.down.circle.fill" : "arrow.up.circle.fill")
+                .foregroundStyle(diff > 0 ? Color.green : Color.orange)
+            Toggle("Registrar este cambio", isOn: Binding(get: { recordsChange }, set: { recordChoice = $0 }))
+            if recordsChange {
+                DatePicker("Desde", selection: $changeDate, in: ...Date(), displayedComponents: .date)
+                TextField("Motivo (ej. lleno el tanque cada 2 semanas)", text: $changeNote)
+            }
+        } header: {
+            Text("Ahorro por este cambio")
+        } footer: {
+            Text("Lo verás en la pestaña Ahorro. Apágalo si solo estás corrigiendo un dato mal escrito.")
+        }
+    }
+
     private var trialSection: some View {
         Section {
             Toggle("Prueba gratis", isOn: Binding(
@@ -385,6 +423,15 @@ struct EditSubscriptionView: View {
         result.firstChargeDate = Billing.cal.startOfDay(for: result.firstChargeDate)
         result.members = result.members.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty || $0.share > 0 }
         if result.members.isEmpty { result.isShared = false }
+        if monthlyDifference != 0 && recordsChange {
+            result.changes.append(ExpenseChange(
+                date: Billing.cal.startOfDay(for: changeDate),
+                oldMonthly: ChangeSavings.monthlyAmount(original),
+                newMonthly: result.amount * Billing.monthlyFactor(result),
+                oldText: "\(Fmt.money(Billing.typicalAmount(original), original.currency)) \(original.cycleDescription.lowercased())",
+                newText: "\(Fmt.money(result.amount, result.currency)) \(result.cycleDescription.lowercased())",
+                note: changeNote.trimmingCharacters(in: .whitespaces)))
+        }
         store.upsert(result)
         store.showToast(isNew ? "\(result.name) agregada" : "Cambios guardados")
         onFinish()

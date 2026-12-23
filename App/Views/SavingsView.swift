@@ -23,6 +23,7 @@ struct SavingsView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     totalCard
+                    ChangeSavingsCard()
                     accountCard(.work)
                     accountCard(.personal)
                     projectionCard

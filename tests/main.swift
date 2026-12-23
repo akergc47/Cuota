@@ -60,4 +60,29 @@ check(Ledger(data: data).pendingCharges.map { $0.sub.name } == ["A"], "cancelado
 data.subscriptions = [a, Subscription(name: "C", amount: 10, currency: "MXN", firstChargeDate: inDays(1))]
 check(Ledger(data: data).pendingCharges.first?.sub.name == "C", "uno nuevo aparece")
 
+// Ahorro por cambios: gasolina de $1,000 al mes a $400 cada dos semanas
+var gas = Subscription(name: "Gasolina", amount: 400, currency: "MXN", firstChargeDate: inDays(2))
+gas.cycleUnit = .week; gas.cycleCount = 2
+let newMonthly = ChangeSavings.monthlyAmount(gas)
+check(abs(newMonthly - 400 * 30.436875 / 14) < 0.01, "costo mensual cada dos semanas")
+gas.changes = [ExpenseChange(date: inDays(-61), oldMonthly: 1000, newMonthly: newMonthly, oldText: "a", newText: "b")]
+var log = AppData(); log.settings.homeCurrency = "MXN"; log.subscriptions = [gas]
+var cs = ChangeSavings(data: log)
+let rate = 1000 - newMonthly
+check(abs(cs.monthlyRate - rate) < 0.01, "ahorro al mes")
+check(abs(cs.total - rate * 61 / 30.436875) < 0.01, "ahorro acumulado")
+check(abs(cs.months.reduce(0) { $0 + $1.amount } - cs.total) < 0.01, "los meses suman el total")
+check(abs(cs.years.reduce(0) { $0 + $1.amount } - cs.total) < 0.01, "los años suman el total")
+gas.status = .cancelled; gas.cancelledDate = Date(); log.subscriptions = [gas]
+cs = ChangeSavings(data: log)
+check(abs(cs.monthlyRate - 1000) < 0.01, "cambio + cancelación = gasto original")
+gas.status = .paused; gas.cancelledDate = nil; gas.pausedDate = inDays(-31); log.subscriptions = [gas]
+check(abs(ChangeSavings(data: log).total - rate * 30 / 30.436875) < 0.01, "en pausa deja de contar")
+var luz = Subscription(name: "Luz", amount: 200, currency: "MXN", firstChargeDate: inDays(2))
+luz.isVariable = true
+var old = PaymentRecord(dueDate: inDays(-40), amount: 500, currency: "MXN"); old.date = inDays(-40)
+luz.payments = [old]
+luz.changes = [ExpenseChange(date: inDays(-10), oldMonthly: 500, newMonthly: 200, oldText: "a", newText: "b")]
+check(Billing.typicalAmount(luz) == 200, "recibo variable usa el monto nuevo")
+
 exit(failures == 0 ? 0 : 1)

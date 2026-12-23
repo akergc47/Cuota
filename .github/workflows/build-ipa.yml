@@ -30,7 +30,7 @@ jobs:
         run: |
           brew install xcodegen
           # Homebrew ya no soporta bien las Mac Intel: ldid se baja del proyecto oficial.
-          curl -fsSL -o /usr/local/bin/ldid https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_macosx_x86_64
+          curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors -o /usr/local/bin/ldid https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_macosx_x86_64
           chmod +x /usr/local/bin/ldid
           command -v xcodegen ldid
 
