@@ -1,0 +1,37 @@
+name: Probar compilación
+
+# Compila las ramas de trabajo sin publicar ninguna versión.
+on:
+  push:
+    branches-ignore: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probar los cálculos de ahorro
+        run: |
+          swiftc Shared/Savings.swift tests/main.swift -o savings-tests
+          ./savings-tests
+      - name: Elegir el Xcode más nuevo (estable)
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -n 1)
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Compilar (sin firmar)
+        run: |
+          xcodebuild -project Cuota.xcodeproj -scheme Cuota -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1 || true
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | head -n 80 || true
+          # Los errores quedan visibles como anotaciones de la ejecución.
+          grep -E "error:" build.log | sort -u | head -n 10 | while read -r line; do echo "::error::$line"; done
+          test -d build/Build/Products/Release-iphoneos/Cuota.app

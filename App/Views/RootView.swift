@@ -38,8 +38,8 @@ struct RootView: View {
                 StatsView()
                     .tabItem { Label("Estadísticas", systemImage: "chart.pie.fill") }
                     .tag(3)
-                SettingsView()
-                    .tabItem { Label("Ajustes", systemImage: "gearshape.fill") }
+                SavingsView()
+                    .tabItem { Label("Ahorro", systemImage: "banknote.fill") }
                     .tag(4)
             }
 

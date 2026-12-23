@@ -456,6 +456,8 @@ struct IconPickerView: View {
 
                     modeContent
 
+                    Model3DPicker(sub: $sub)
+
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Color").font(.headline)
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 8), spacing: 10) {
@@ -489,7 +491,7 @@ struct IconPickerView: View {
                 guard let item = photoItem else { return }
                 Task {
                     if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data) {
-                        sub.iconImageData = IconPickerView.squareThumbnail(img, side: 160)
+                        sub.iconImageData = IconPickerView.squareThumbnail(img, side: 384)
                         sub.iconEmoji = ""
                         sub.iconSymbol = ""
                     }

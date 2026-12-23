@@ -125,7 +125,7 @@ enum Backup {
 
     /// Guarda una copia al día como máximo y conserva las 10 más recientes.
     static func autoBackupIfNeeded(_ data: AppData) {
-        guard !data.subscriptions.isEmpty else { return }
+        guard !data.subscriptions.isEmpty || !data.savings.entries.isEmpty else { return }
         let url = autoBackupDirectory.appendingPathComponent("cuota-\(fileStamp).json")
         try? exportJSON(data).write(to: url, options: [.atomic])
         let all = autoBackups()

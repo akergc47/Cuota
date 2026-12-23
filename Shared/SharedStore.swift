@@ -3,7 +3,35 @@ import Foundation
 /// Lectura y escritura del archivo de datos. Todo vive en el teléfono.
 /// Si el App Group está disponible, el archivo se comparte con el widget.
 enum SharedStore {
-    static let appGroupID = "group.com.cuota.app"
+    static let baseAppGroupID = "group.com.cuota.app"
+
+    /// SideStore y AltStore cambian el nombre del App Group al firmar (le agregan el ID del equipo),
+    /// así que se toma el que realmente quedó en el perfil de la app o del widget.
+    static let appGroupID: String = {
+        var found: [String] = (Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]) ?? []
+        found += provisionedAppGroups()
+        // Orden fijo para que la app y el widget elijan el mismo.
+        let ours = found.filter { $0.hasPrefix(baseAppGroupID) }.sorted()
+        let others = found.filter { !$0.hasPrefix(baseAppGroupID) }.sorted()
+        for id in ours + [baseAppGroupID] + others
+        where FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil {
+            return id
+        }
+        return baseAppGroupID
+    }()
+
+    private static func provisionedAppGroups() -> [String] {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let raw = try? Data(contentsOf: url),
+              let start = raw.range(of: Data("<?xml".utf8)),
+              let end = raw.range(of: Data("</plist>".utf8), in: start.lowerBound..<raw.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(
+                from: raw.subdata(in: start.lowerBound..<end.upperBound), options: [], format: nil) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any],
+              let groups = entitlements["com.apple.security.application-groups"] as? [String]
+        else { return [] }
+        return groups
+    }
     static let fileName = "cuota-data.json"
 
     static var groupDirectory: URL? {

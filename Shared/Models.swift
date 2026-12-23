@@ -336,6 +336,8 @@ struct Subscription: Codable, Identifiable, Hashable {
     var iconEmoji: String = ""
     var iconImageData: Data? = nil
     var colorHex: String = "#7C5CFF"
+    /// Figura 3D de la tarjeta (ver `Model3DKind`). "auto" la elige por el nombre.
+    var model3D: String = "auto"
 
     var paymentMethod: PaymentMethodKind = .credit
     var paymentLabel: String = ""
@@ -367,7 +369,7 @@ struct Subscription: Codable, Identifiable, Hashable {
         case id, name, catalogID, kind, category, amount, currency, isVariable
         case cycleUnit, cycleCount, firstChargeDate, endDate, autoPay
         case isTrial, trialEndDate, status, cancelledDate, pausedDate
-        case iconSymbol, iconEmoji, iconImageData, colorHex
+        case iconSymbol, iconEmoji, iconImageData, colorHex, model3D
         case paymentMethod, paymentLabel, notes, url, usage
         case remindersEnabled, customReminderDays, isShared, members
         case payments, priceHistory, sortIndex, createdAt
@@ -397,6 +399,7 @@ struct Subscription: Codable, Identifiable, Hashable {
         iconEmoji = c.value(.iconEmoji, iconEmoji)
         iconImageData = c.value(.iconImageData, iconImageData)
         colorHex = c.value(.colorHex, colorHex)
+        model3D = c.value(.model3D, model3D)
         paymentMethod = c.value(.paymentMethod, paymentMethod)
         paymentLabel = c.value(.paymentLabel, paymentLabel)
         notes = c.value(.notes, notes)
@@ -700,10 +703,11 @@ struct AppData: Codable {
     var subscriptions: [Subscription] = []
     var settings: AppSettings = AppSettings()
     var rates: ExchangeRates = ExchangeRates()
+    var savings: SavingsData = SavingsData()
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case version, subscriptions, settings, rates }
+    enum CodingKeys: String, CodingKey { case version, subscriptions, settings, rates, savings }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -711,5 +715,6 @@ struct AppData: Codable {
         subscriptions = c.value(.subscriptions, subscriptions)
         settings = c.value(.settings, settings)
         rates = c.value(.rates, rates)
+        savings = c.value(.savings, savings)
     }
 }

@@ -416,7 +416,7 @@ struct DeckCard: View {
         let fg = cardForeground(sub.colorHex, style)
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                ServiceIconView(sub: sub, size: 54)
+                Icon3DView(sub: sub, size: 84)
                 Spacer()
                 Image(systemName: sub.kind.symbol).font(.title3)
             }

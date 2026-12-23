@@ -25,6 +25,7 @@ struct HomeView: View {
     @State private var search = ""
     @State private var filter: HomeFilter = .all
     @State private var showCancelled = false
+    @State private var showSettings = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -54,6 +55,11 @@ struct HomeView: View {
                 SubscriptionDetailView(subID: id)
             }
             .sheet(item: $sheet) { s in sheetView(s) }
+            .sheet(isPresented: $showSettings) {
+                SettingsView(onClose: { showSettings = false })
+                    .environmentObject(store)
+                    .environmentObject(CalendarManager.shared)
+            }
             .onAppear(perform: openPending)
             .onChange(of: store.pendingOpenSubID) { openPending() }
             .onChange(of: store.pendingAdd) { openPendingAdd() }
@@ -115,7 +121,6 @@ struct HomeView: View {
 
         if search.isEmpty {
             SummaryHeader()
-            SpendingBreakdownCard()
         }
 
         FilterChips(selection: $filter)
@@ -124,11 +129,6 @@ struct HomeView: View {
             SectionTitle(title: "Vencidos", symbol: "exclamationmark.triangle.fill", trailing: "\(overdue.count)")
                 .foregroundStyle(.red)
             ListStyleView(subs: overdue, onOpen: openSub)
-        }
-
-        if !trials.isEmpty && search.isEmpty {
-            SectionTitle(title: "Pruebas gratis", symbol: "hourglass", trailing: "\(trials.count)")
-            TrialStrip(subs: trials, onOpen: openSub)
         }
 
         SectionTitle(title: "Activas", symbol: store.data.settings.cardStyle.symbol, trailing: "\(active.count)")
@@ -140,6 +140,11 @@ struct HomeView: View {
                 .padding(.vertical, 24)
         } else {
             SubscriptionCollection(subs: active, onOpen: openSub)
+        }
+
+        if !trials.isEmpty && search.isEmpty {
+            SectionTitle(title: "Pruebas gratis", symbol: "hourglass", trailing: "\(trials.count)")
+            TrialStrip(subs: trials, onOpen: openSub)
         }
 
         if !paused.isEmpty {
@@ -163,6 +168,10 @@ struct HomeView: View {
                 ListStyleView(subs: cancelled, onOpen: openSub)
                     .opacity(0.75)
             }
+        }
+
+        if search.isEmpty {
+            SpendingBreakdownCard()
         }
     }
 
@@ -200,6 +209,10 @@ struct HomeView: View {
                 Image(systemName: store.data.settings.hideAmounts ? "eye.slash" : "eye")
             }
             .accessibilityLabel("Ocultar montos")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                .accessibilityLabel("Ajustes")
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
@@ -270,14 +283,14 @@ struct SummaryHeader: View {
         let saved = ledger.savedPerYear
         let potential = ledger.potentialSavingsPerYear
 
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(showYearly ? "Gasto anual" : "Gasto mensual")
                         .font(.subheadline.weight(.semibold))
                         .opacity(0.85)
                     Text(money(showYearly ? ledger.yearlyTotal : ledger.monthlyTotal))
-                        .font(.system(size: 38, weight: .bold, design: .rounded))
+                        .font(.system(size: 30, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
@@ -329,7 +342,7 @@ struct SummaryHeader: View {
                     .opacity(0.9)
             }
         }
-        .padding(18)
+        .padding(14)
         .foregroundStyle(fg)
         .surface(st.accentHex, st.surface, radius: 26)
         .shadow(color: Color(hex: st.accentHex).opacity(st.surface == .glass ? 0.08 : 0.3), radius: 16, y: 8)

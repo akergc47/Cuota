@@ -20,6 +20,7 @@ struct ExportDocument: FileDocument {
 struct SettingsView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var calendar: CalendarManager
+    var onClose: (() -> Void)? = nil
 
     @State private var showCurrency = false
     @State private var budgetText = ""
@@ -129,6 +130,9 @@ struct SettingsView: View {
             .background(ThemeBackground(theme: st.background))
             .navigationTitle("Ajustes")
             .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                if let onClose { Button("Cerrar", action: onClose) }
+            }
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("Listo") { hideKeyboard() }
@@ -608,7 +612,11 @@ struct DataSettingsView: View {
                 if let d = pendingImport {
                     let existing = Set(store.data.subscriptions.map(\.id))
                     store.addMany(d.subscriptions.filter { !existing.contains($0.id) })
-                    store.showToast("Suscripciones agregadas")
+                    let known = Set(store.data.savings.entries.map(\.id))
+                    store.data.savings.entries += d.savings.entries.filter { !known.contains($0.id) }
+                    let goals = Set(store.data.savings.goals.map(\.id))
+                    store.data.savings.goals += d.savings.goals.filter { !goals.contains($0.id) }
+                    store.showToast("Suscripciones y ahorro agregados")
                 }
                 pendingImport = nil
             }

@@ -8,38 +8,77 @@ struct CarouselStyleView: View {
     let onOpen: (UUID) -> Void
 
     @State private var current: UUID? = nil
+    /// Cuánto se ha arrastrado, medido en tarjetas.
+    @State private var drag: CGFloat = 0
+    @State private var horizontal: Bool? = nil
 
     private var selected: Subscription? {
         subs.first { $0.id == current } ?? subs.first
     }
 
+    private var index: Int { subs.firstIndex { $0.id == current } ?? 0 }
+
+    /// Escalas según la distancia al centro, como el carrusel de AIO.
+    private static let scales: [CGFloat] = [1.08, 0.88, 0.76, 0.66, 0.58]
+
+    private func scale(_ distance: CGFloat) -> CGFloat {
+        let table = CarouselStyleView.scales
+        let i = min(Int(distance), table.count - 1)
+        let j = min(i + 1, table.count - 1)
+        return table[i] + (table[j] - table[i]) * min(1, max(0, distance - CGFloat(i)))
+    }
+
     var body: some View {
         VStack(spacing: 14) {
             GeometryReader { geo in
-                let width = geo.size.width
-                let card = min(270, width * 0.62)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 14) {
-                        ForEach(subs) { sub in
-                            CarouselCard(sub: sub)
-                                .frame(width: card, height: card * 1.08)
-                                .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                                    content
-                                        .scaleEffect(phase.isIdentity ? 1 : 0.86)
-                                        .opacity(phase.isIdentity ? 1 : 0.75)
-                                        .rotation3DEffect(.degrees(phase.value * -8), axis: (x: 0, y: 1, z: 0))
+                let card = min(240, geo.size.width * 0.58)
+                let height = card * 1.36
+                let step = card * 0.44
+                let position = CGFloat(index) - drag
+                ZStack {
+                    ForEach(Array(subs.enumerated()), id: \.element.id) { i, sub in
+                        let k = CGFloat(i) - position
+                        let distance = abs(k)
+                        if distance <= 4.5 {
+                            CarouselCard(sub: sub, live: i == index, focused: i == index)
+                                .frame(width: card, height: height)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 30, style: .continuous)
+                                        .fill(Color.black.opacity(Double(min(0.55, distance * 0.24))))
+                                        .allowsHitTesting(false)
+                                )
+                                .scaleEffect(scale(distance))
+                                .rotation3DEffect(.degrees(Double(max(-1, min(1, k))) * -18), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+                                .offset(x: k * step + max(-1, min(1, k)) * card * 0.14)
+                                .zIndex(Double(10 - distance))
+                                .onTapGesture {
+                                    if i == index { onOpen(sub.id) } else { select(i) }
                                 }
-                                .onTapGesture { onOpen(sub.id) }
                                 .contextMenu { SubMenuItems(sub: sub) }
                         }
                     }
-                    .scrollTargetLayout()
                 }
-                .contentMargins(.horizontal, max(0, (width - card) / 2), for: .scrollContent)
-                .scrollTargetBehavior(.viewAligned)
-                .scrollPosition(id: $current)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { value in
+                            // Solo reacciona a arrastres horizontales, para no frenar el desplazamiento de la pantalla.
+                            if horizontal == nil {
+                                horizontal = abs(value.translation.width) > abs(value.translation.height)
+                            }
+                            if horizontal == true { drag = value.translation.width / (step * 1.4) }
+                        }
+                        .onEnded { value in
+                            defer { horizontal = nil }
+                            guard horizontal == true else { return }
+                            let moved = value.predictedEndTranslation.width / (step * 1.4)
+                            let jump = Int((-moved).rounded())
+                            select(index + max(-3, min(3, jump)))
+                        }
+                )
             }
-            .frame(height: 300)
+            .frame(height: 360)
             .padding(.horizontal, -16)
 
             dots
@@ -50,13 +89,21 @@ struct CarouselStyleView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.snappy, value: current)
         .sensoryFeedback(.selection, trigger: current)
         .onAppear {
             if current == nil || !subs.contains(where: { $0.id == current }) { current = subs.first?.id }
         }
         .onChange(of: subs.map(\.id)) {
             if !subs.contains(where: { $0.id == current }) { current = subs.first?.id }
+        }
+    }
+
+    private func select(_ i: Int) {
+        guard !subs.isEmpty else { return }
+        let clamped = max(0, min(subs.count - 1, i))
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+            current = subs[clamped].id
+            drag = 0
         }
     }
 
@@ -80,6 +127,8 @@ struct CarouselStyleView: View {
 struct CarouselCard: View {
     @EnvironmentObject var store: AppStore
     let sub: Subscription
+    var live = false
+    var focused = false
 
     var body: some View {
         let st = store.data.settings
@@ -97,8 +146,8 @@ struct CarouselCard: View {
             .background(Color.white.opacity(0.92), in: Capsule())
 
             Spacer(minLength: 0)
-            ServiceIconView(sub: sub, size: 112)
-                .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
+            Icon3DView(sub: sub, size: 170, live: live)
+                .shadow(color: .black.opacity(0.25), radius: 12, y: 10)
             Spacer(minLength: 0)
 
             VStack(spacing: 2) {
@@ -116,6 +165,11 @@ struct CarouselCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(fg)
         .surface(sub.colorHex, st.surface, radius: 30)
+        .overlay(
+            RoundedRectangle(cornerRadius: 34, style: .continuous)
+                .strokeBorder(Color.primary.opacity(focused ? 0.9 : 0), lineWidth: 3)
+                .padding(-6)
+        )
         .shadow(color: Color(hex: sub.colorHex).opacity(0.35), radius: 16, y: 10)
     }
 
