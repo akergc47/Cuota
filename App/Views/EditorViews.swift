@@ -277,11 +277,17 @@ struct EditSubscriptionView: View {
         guard !isNew, s.kind != .oneTime, original.kind != .oneTime, s.currency == original.currency else { return 0 }
         // Un recibo variable solo cuenta si tocaste el monto o la frecuencia.
         if amount == original.amount && s.cycleUnit == original.cycleUnit && s.cycleCount == original.cycleCount { return 0 }
-        let diff = ChangeSavings.monthlyAmount(original) - amount * Billing.monthlyFactor(s)
+        let diff = ChangeSavings.monthlyAmount(original) - newAmount * Billing.monthlyFactor(s)
         return abs(diff) < 0.01 ? 0 : diff
     }
 
-    private var recordsChange: Bool { recordChoice ?? (monthlyDifference > 0) }
+    /// En un recibo variable, si solo cambiaste la frecuencia se sigue usando tu promedio.
+    private var newAmount: Double {
+        s.isVariable && amount == original.amount ? Billing.typicalAmount(original) : amount
+    }
+
+    /// Si ya había cambios registrados, una subida también se anota para no inflar el ahorro.
+    private var recordsChange: Bool { recordChoice ?? (monthlyDifference > 0 || !original.changes.isEmpty) }
 
     private var changeSection: some View {
         let diff = monthlyDifference
@@ -424,13 +430,16 @@ struct EditSubscriptionView: View {
         result.members = result.members.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty || $0.share > 0 }
         if result.members.isEmpty { result.isShared = false }
         if monthlyDifference != 0 && recordsChange {
+            result.amount = newAmount
+            if result.isVariable { result.averageSince = Billing.cal.startOfDay(for: changeDate) }
             result.changes.append(ExpenseChange(
                 date: Billing.cal.startOfDay(for: changeDate),
                 oldMonthly: ChangeSavings.monthlyAmount(original),
                 newMonthly: result.amount * Billing.monthlyFactor(result),
                 oldText: "\(Fmt.money(Billing.typicalAmount(original), original.currency)) \(original.cycleDescription.lowercased())",
                 newText: "\(Fmt.money(result.amount, result.currency)) \(result.cycleDescription.lowercased())",
-                note: changeNote.trimmingCharacters(in: .whitespaces)))
+                note: changeNote.trimmingCharacters(in: .whitespaces),
+                currency: result.currency))
         }
         store.upsert(result)
         store.showToast(isNew ? "\(result.name) agregada" : "Cambios guardados")

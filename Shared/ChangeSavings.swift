@@ -10,6 +10,30 @@ struct ExpenseChange: Codable, Identifiable, Hashable {
     var oldText: String
     var newText: String
     var note: String = ""
+    /// Moneda de los montos (la que tenía el gasto al registrarlo).
+    var currency: String = "MXN"
+}
+
+extension ExpenseChange {
+    private enum Keys: String, CodingKey {
+        case id, date, oldMonthly, newMonthly, oldText, newText, note, currency
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        self.init(date: c.value(.date, Date()), oldMonthly: c.value(.oldMonthly, 0.0),
+                  newMonthly: c.value(.newMonthly, 0.0), oldText: c.value(.oldText, ""),
+                  newText: c.value(.newText, ""))
+        id = c.value(.id, id)
+        note = c.value(.note, note)
+        currency = c.value(.currency, currency)
+    }
+}
+
+/// Un periodo en que el gasto estuvo en pausa y ya se reactivó.
+struct PauseSpan: Codable, Hashable {
+    var start: Date
+    var end: Date
 }
 
 /// Cuánto se ha dejado de gastar gracias a los cambios y cancelaciones.
@@ -24,6 +48,7 @@ struct ChangeSavings {
         let monthly: Double
         let detail: String
         let isCancellation: Bool
+        var pauses: [PauseSpan] = []
     }
 
     struct Period: Identifiable {
@@ -51,13 +76,13 @@ struct ChangeSavings {
             let stop: Date? = s.status == .paused ? s.pausedDate.map { cal.startOfDay(for: $0) } : nil
             for c in s.changes {
                 list.append(Item(id: c.id, subID: s.id, name: s.name, start: cal.startOfDay(for: c.date), end: stop,
-                                 monthly: ledger.toHome(c.oldMonthly - c.newMonthly, s.currency),
+                                 monthly: ledger.toHome(c.oldMonthly - c.newMonthly, c.currency),
                                  detail: "\(c.oldText) → \(c.newText)" + (c.note.isEmpty ? "" : " · \(c.note)"),
-                                 isCancellation: false))
+                                 isCancellation: false, pauses: s.pauses))
             }
             if s.status == .cancelled, let d = s.cancelledDate {
                 list.append(Item(id: s.id, subID: s.id, name: s.name, start: cal.startOfDay(for: d), end: nil,
-                                 monthly: ledger.toHome(ChangeSavings.monthlyAmount(s), s.currency),
+                                 monthly: ledger.toHome(Billing.monthlyCost(s, onlyMine: data.settings.countOnlyMyShare), s.currency),
                                  detail: "Cancelado", isCancellation: true))
             }
         }
@@ -76,7 +101,12 @@ struct ChangeSavings {
         let lower = max(item.start, a ?? item.start)
         let upper = min(min(item.end ?? today, b ?? today), today)
         guard upper > lower else { return 0 }
-        let days = cal.dateComponents([.day], from: lower, to: upper).day ?? 0
+        var days = cal.dateComponents([.day], from: lower, to: upper).day ?? 0
+        for p in item.pauses {
+            let from = max(lower, cal.startOfDay(for: p.start))
+            let until = min(upper, cal.startOfDay(for: p.end))
+            if until > from { days -= cal.dateComponents([.day], from: from, to: until).day ?? 0 }
+        }
         return item.monthly * Double(days) / ChangeSavings.daysPerMonth
     }
 

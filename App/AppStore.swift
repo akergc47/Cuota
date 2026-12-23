@@ -203,11 +203,16 @@ final class AppStore: ObservableObject {
         dup.payments = []
         dup.priceHistory = []
         dup.changes = []
+        dup.pauses = []
+        dup.averageSince = nil
         upsert(dup)
     }
 
     func setStatus(_ id: UUID, _ status: SubStatus) {
         update(id) { s in
+            if s.status == .paused, status != .paused, let start = s.pausedDate {
+                s.pauses.append(PauseSpan(start: start, end: Date()))
+            }
             s.status = status
             s.cancelledDate = status == .cancelled ? Date() : nil
             s.pausedDate = status == .paused ? Date() : nil

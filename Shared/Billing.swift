@@ -163,7 +163,7 @@ enum Billing {
     static func typicalAmount(_ s: Subscription) -> Double {
         guard s.isVariable else { return s.amount }
         // Después de un cambio, los pagos anteriores ya no representan lo que gastas.
-        let since = s.changes.map(\.date).max().map { cal.startOfDay(for: $0) }
+        let since = s.averageSince.map { cal.startOfDay(for: $0) }
         let valid = s.payments.filter { p in since.map { p.date >= $0 } ?? true }
         guard !valid.isEmpty else { return s.amount }
         let last = valid.sorted { $0.dueDate > $1.dueDate }.prefix(3)

@@ -83,6 +83,20 @@ luz.isVariable = true
 var old = PaymentRecord(dueDate: inDays(-40), amount: 500, currency: "MXN"); old.date = inDays(-40)
 luz.payments = [old]
 luz.changes = [ExpenseChange(date: inDays(-10), oldMonthly: 500, newMonthly: 200, oldText: "a", newText: "b")]
+luz.averageSince = inDays(-10)
 check(Billing.typicalAmount(luz) == 200, "recibo variable usa el monto nuevo")
+
+// Reactivar una pausa no cuenta los días pausados
+var tv = Subscription(name: "TV", amount: 100, currency: "MXN", firstChargeDate: inDays(2))
+tv.changes = [ExpenseChange(date: inDays(-60), oldMonthly: 300, newMonthly: 100, oldText: "a", newText: "b")]
+tv.pauses = [PauseSpan(start: inDays(-50), end: inDays(-20))]
+log.subscriptions = [tv]
+check(abs(ChangeSavings(data: log).total - 200 * 30 / 30.436875) < 0.01, "la pausa pasada no cuenta")
+// Cancelar un plan compartido cuenta solo tu parte
+tv.changes = []; tv.pauses = []; tv.amount = 300
+tv.isShared = true; tv.members = [Member(name: "Ana", share: 200)]
+tv.status = .cancelled; tv.cancelledDate = Date()
+log.subscriptions = [tv]; log.settings.countOnlyMyShare = true
+check(abs(ChangeSavings(data: log).monthlyRate - 100) < 0.01, "cancelación: solo mi parte")
 
 exit(failures == 0 ? 0 : 1)
