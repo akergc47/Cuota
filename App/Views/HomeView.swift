@@ -59,6 +59,7 @@ struct HomeView: View {
             .sheet(isPresented: $showShared) {
                 SharedView(onClose: { showShared = false })
                     .environmentObject(store)
+                    .environmentObject(CalendarManager.shared)
             }
             .onAppear { openSharedIfPending() }
             .onChange(of: store.pendingShared) { openSharedIfPending() }
