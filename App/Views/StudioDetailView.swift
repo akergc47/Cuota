@@ -61,7 +61,7 @@ struct StudioJobView: View {
                 }
             }
             .sheet(item: $editing, onDismiss: loadMoney) { job in
-                StudioQuoteView(editing: job)
+                StudioQuoteView(editing: job, onCalendar: { dismiss() })
                     .environmentObject(store)
                     .environmentObject(CalendarManager.shared)
             }

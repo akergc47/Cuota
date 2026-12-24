@@ -4,6 +4,8 @@ import PhotosUI
 /// Cotizador paso a paso: cliente, encargo, fecha y resumen, con el precio siempre a la vista.
 struct StudioQuoteView: View {
     let editing: StudioJob?
+    /// Se llama al saltar al calendario, para cerrar la ficha que quede detrás.
+    var onCalendar: () -> Void = {}
 
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var calendar: CalendarManager
@@ -21,8 +23,9 @@ struct StudioQuoteView: View {
 
     private static let places = ["Antebrazo", "Muñeca", "Hombro", "Pierna", "Espalda"]
 
-    init(editing: StudioJob?) {
+    init(editing: StudioJob?, onCalendar: @escaping () -> Void = {}) {
         self.editing = editing
+        self.onCalendar = onCalendar
         let cal = Billing.cal
         var draft = editing ?? StudioJob()
         if editing == nil { draft.date = cal.startOfDay(for: Date()) }
@@ -488,6 +491,7 @@ struct StudioQuoteView: View {
             store.calendarFocus = day
             store.requestedTab = AppTab.calendar.rawValue
             dismiss()
+            onCalendar()
         }
     }
 

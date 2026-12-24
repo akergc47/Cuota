@@ -178,10 +178,14 @@ struct CalendarTabView: View {
     @ViewBuilder private func dayList(_ charges: [Charge], _ jobs: [StudioJob],
                                       _ byDay: [String: [Charge]], _ jobsByDay: [String: [StudioJob]]) -> some View {
         let st = store.data.settings
-        let shownCharges = selected.map { byDay[Billing.dayKey($0)] ?? [] } ?? charges
-        let shownJobs = selected.map { jobsByDay[Billing.dayKey($0)] ?? [] } ?? jobs
+        // Sin día elegido: solo lo que sigue pendiente en el mes.
+        let today = Billing.cal.startOfDay(for: Date())
+        let shownCharges = selected.map { byDay[Billing.dayKey($0)] ?? [] }
+            ?? charges.filter { $0.date >= today && !Billing.isPaid($0.sub, on: $0.date) }
+        let shownJobs = selected.map { jobsByDay[Billing.dayKey($0)] ?? [] } ?? jobs.filter { !$0.finished }
+        let count = shownCharges.count + shownJobs.count
         VStack(alignment: .leading, spacing: 10) {
-            Text(selected.map { Fmt.longDate($0).capitalizedFirst } ?? "Todo el mes").font(.headline)
+            Text(selected.map { Fmt.longDate($0).capitalizedFirst } ?? "Pendientes del mes: \(count)").font(.headline)
             if shownCharges.isEmpty && shownJobs.isEmpty {
                 Text(selected == nil ? "Sin pendientes este mes." : "Ese día está libre.")
                     .font(.subheadline).foregroundStyle(.secondary)
