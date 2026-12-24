@@ -1,11 +1,21 @@
 import SwiftUI
 
+enum CalendarFilter: String, CaseIterable, Identifiable {
+    case all = "Todo"
+    case charges = "Cobros"
+    case jobs = "Trabajos"
+    var id: String { rawValue }
+}
+
 struct CalendarTabView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var calendar: CalendarManager
 
     @State private var month: Date = CalendarTabView.startOfMonth(Date())
-    @State private var selected: Date = Billing.cal.startOfDay(for: Date())
+    /// Sin día elegido se lista el mes completo.
+    @State private var selected: Date? = nil
+    @State private var filter: CalendarFilter = .all
+    @State private var openJob: StudioSheet? = nil
     @State private var alertMessage: String? = nil
 
     static func startOfMonth(_ d: Date) -> Date {
@@ -17,15 +27,21 @@ struct CalendarTabView: View {
 
     var body: some View {
         let ledger = store.ledger
-        let charges = ledger.charges(from: month, to: monthEnd)
+        let charges = filter == .jobs ? [] : ledger.charges(from: month, to: monthEnd)
+        let jobs = filter == .charges ? [] : store.data.studio.scheduled(from: month, to: monthEnd)
         let byDay = Dictionary(grouping: charges) { Billing.dayKey($0.date) }
+        let jobsByDay = Dictionary(grouping: jobs) { Billing.dayKey($0.date) }
         let st = store.data.settings
 
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    Picker("Mostrar", selection: $filter) {
+                        ForEach(CalendarFilter.allCases) { f in Text(f.rawValue).tag(f) }
+                    }
+                    .pickerStyle(.segmented)
                     header
-                    monthGrid(byDay)
+                    monthGrid(byDay, jobsByDay)
                         .padding(12)
                         .panel(st.surface)
                         .gesture(
@@ -36,24 +52,42 @@ struct CalendarTabView: View {
                                     }
                                 }
                         )
-                    summary(charges, ledger)
-                    dayList(byDay[Billing.dayKey(selected)] ?? [])
+                    summary(charges, jobs, ledger)
+                    dayList(charges, jobs, byDay, jobsByDay)
                     syncCard
                 }
                 .padding(16)
-                .padding(.bottom, 30)
+                .padding(.bottom, 14)
             }
+            .tabBarSpace()
             .background(ThemeBackground(theme: st.background))
             .navigationTitle("Calendario")
             .navigationDestination(for: UUID.self) { id in SubscriptionDetailView(subID: id) }
+            .sheet(item: $openJob) { item in
+                Group {
+                    if case .job(let id) = item { StudioJobView(jobID: id) }
+                }
+                .environmentObject(store)
+                .environmentObject(calendar)
+            }
             .alert("Aviso", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
                 Button("OK", role: .cancel) { alertMessage = nil }
             } message: { Text(alertMessage ?? "") }
+            .onAppear(perform: focus)
+            .onChange(of: store.calendarFocus) { focus() }
         }
+    }
+
+    private func focus() {
+        guard let day = store.calendarFocus else { return }
+        month = CalendarTabView.startOfMonth(day)
+        selected = Billing.cal.startOfDay(for: day)
+        store.calendarFocus = nil
     }
 
     private func shift(_ months: Int) {
         withAnimation(.snappy) {
+            selected = nil
             month = Billing.cal.date(byAdding: .month, value: months, to: month) ?? month
         }
     }
@@ -71,7 +105,7 @@ struct CalendarTabView: View {
                 Button("Hoy") {
                     withAnimation(.snappy) {
                         month = CalendarTabView.startOfMonth(Date())
-                        selected = Billing.cal.startOfDay(for: Date())
+                        selected = nil
                     }
                 }
                 .font(.caption.weight(.semibold))
@@ -81,7 +115,7 @@ struct CalendarTabView: View {
         .padding(.horizontal, 6)
     }
 
-    private func monthGrid(_ byDay: [String: [Charge]]) -> some View {
+    private func monthGrid(_ byDay: [String: [Charge]], _ jobsByDay: [String: [StudioJob]]) -> some View {
         let cal = Billing.cal
         let symbols = cal.veryShortStandaloneWeekdaySymbols
         let first = cal.firstWeekday - 1
@@ -104,9 +138,14 @@ struct CalendarTabView: View {
                     if let day {
                         DayCell(day: day,
                                 charges: byDay[Billing.dayKey(day)] ?? [],
-                                isSelected: Billing.sameDay(day, selected),
+                                jobs: jobsByDay[Billing.dayKey(day)] ?? [],
+                                isSelected: selected.map { Billing.sameDay(day, $0) } ?? false,
                                 isToday: Billing.sameDay(day, Date()))
-                            .onTapGesture { withAnimation(.snappy) { selected = day } }
+                            .onTapGesture {
+                                withAnimation(.snappy) {
+                                    selected = selected.map { Billing.sameDay(day, $0) } == true ? nil : day
+                                }
+                            }
                     } else {
                         Color.clear.frame(height: 54)
                     }
@@ -115,54 +154,101 @@ struct CalendarTabView: View {
         }
     }
 
-    private func summary(_ charges: [Charge], _ ledger: Ledger) -> some View {
+    @ViewBuilder private func summary(_ charges: [Charge], _ jobs: [StudioJob], _ ledger: Ledger) -> some View {
         let st = store.data.settings
         let total = charges.reduce(0) { $0 + $1.homeAmount }
         let today = Billing.cal.startOfDay(for: Date())
         let pending = charges.filter { $0.date >= today && !Billing.isPaid($0.sub, on: $0.date) }.reduce(0) { $0 + $1.homeAmount }
-        return HStack(spacing: 8) {
-            StatChip(title: "Total del mes", value: Fmt.money(total, st.homeCurrency, cents: st.showCents), symbol: "sum")
-            StatChip(title: "Por pagar", value: Fmt.money(pending, st.homeCurrency, cents: st.showCents), symbol: "hourglass", tint: .orange)
-            StatChip(title: "Cobros", value: "\(charges.count)", symbol: "number", tint: .teal)
+        let toCollect = jobs.reduce(0) { $0 + $1.remaining }
+        HStack(spacing: 8) {
+            if filter == .charges {
+                StatChip(title: "Total del mes", value: Fmt.money(total, st.homeCurrency, cents: st.showCents), symbol: "sum")
+                StatChip(title: "Por pagar", value: Fmt.money(pending, st.homeCurrency, cents: st.showCents), symbol: "hourglass", tint: .orange)
+                StatChip(title: "Cobros", value: "\(charges.count)", symbol: "number", tint: .teal)
+            } else {
+                if filter == .all {
+                    StatChip(title: "Por pagar", value: Fmt.money(pending, st.homeCurrency, cents: st.showCents), symbol: "hourglass", tint: .orange)
+                }
+                StatChip(title: "Por cobrar", value: Fmt.money(toCollect, st.homeCurrency, cents: st.showCents), symbol: "banknote", tint: .green)
+                StatChip(title: "Trabajos", value: "\(jobs.count)", symbol: "paintbrush.pointed", tint: .blue)
+            }
         }
     }
 
-    private func dayList(_ charges: [Charge]) -> some View {
+    @ViewBuilder private func dayList(_ charges: [Charge], _ jobs: [StudioJob],
+                                      _ byDay: [String: [Charge]], _ jobsByDay: [String: [StudioJob]]) -> some View {
         let st = store.data.settings
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(Fmt.longDate(selected).capitalizedFirst).font(.headline)
-            if charges.isEmpty {
-                Text("Sin cobros este día.").font(.subheadline).foregroundStyle(.secondary)
-            } else {
-                ForEach(charges) { c in
-                    NavigationLink(value: c.sub.id) {
-                        HStack(spacing: 12) {
-                            ServiceIconView(sub: c.sub, size: 36)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(c.sub.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
-                                Text(Billing.isPaid(c.sub, on: c.date) ? "Pagado" : c.sub.cycleDescription)
-                                    .font(.caption)
-                                    .foregroundStyle(Billing.isPaid(c.sub, on: c.date) ? Color.green : Color.secondary)
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 1) {
-                                Text(Fmt.money(c.amount, c.sub.currency, cents: st.showCents))
-                                    .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.primary)
-                                if c.sub.currency != st.homeCurrency {
-                                    Text("≈ " + Fmt.money(c.homeAmount, st.homeCurrency, cents: st.showCents))
-                                        .font(.caption2).foregroundStyle(.secondary)
-                                }
-                            }
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                        }
-                    }
+        let shownCharges = selected.map { byDay[Billing.dayKey($0)] ?? [] } ?? charges
+        let shownJobs = selected.map { jobsByDay[Billing.dayKey($0)] ?? [] } ?? jobs
+        VStack(alignment: .leading, spacing: 10) {
+            Text(selected.map { Fmt.longDate($0).capitalizedFirst } ?? "Todo el mes").font(.headline)
+            if shownCharges.isEmpty && shownJobs.isEmpty {
+                Text(selected == nil ? "Sin pendientes este mes." : "Ese día está libre.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(shownJobs) { job in
+                Button { openJob = .job(job.id) } label: { jobRow(job) }
                     .buttonStyle(.plain)
-                }
+            }
+            ForEach(shownCharges) { c in
+                NavigationLink(value: c.sub.id) { chargeRow(c) }
+                    .buttonStyle(.plain)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .panel(st.surface)
+    }
+
+    private func jobRow(_ job: StudioJob) -> some View {
+        let st = store.data.settings
+        return HStack(spacing: 12) {
+            Image(systemName: job.kind == .tattoo ? "paintbrush.pointed.fill" : "pencil.and.scribble")
+                .foregroundStyle(Color.white)
+                .frame(width: 36, height: 36)
+                .background(StudioStyle.color(job.kind), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(job.kind == .tattoo ? "Tatuaje" : "Entrega") · \(job.title)")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1)
+                Text("\(Fmt.shortDate(job.date)) · \(StudioStyle.time(job.date)) · \(job.clientName)")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(job.fullyPaid ? "Pagado" : "+" + Fmt.money(job.remaining, st.homeCurrency, cents: false))
+                    .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.green)
+                if job.delivered {
+                    Text("Entregado").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func chargeRow(_ c: Charge) -> some View {
+        let st = store.data.settings
+        let paid = Billing.isPaid(c.sub, on: c.date)
+        return HStack(spacing: 12) {
+            ServiceIconView(sub: c.sub, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(c.sub.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
+                Text("\(Fmt.shortDate(c.date)) · \(paid ? "Pagado" : c.sub.cycleDescription)")
+                    .font(.caption)
+                    .foregroundStyle(paid ? Color.green : Color.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(Fmt.money(c.amount, c.sub.currency, cents: st.showCents))
+                    .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.primary)
+                if c.sub.currency != st.homeCurrency {
+                    Text("≈ " + Fmt.money(c.homeAmount, st.homeCurrency, cents: st.showCents))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
     }
 
     private var syncCard: some View {
@@ -177,7 +263,7 @@ struct CalendarTabView: View {
                             if await calendar.requestEventAccess() {
                                 store.data.settings.calendarSync = true
                                 CalendarManager.shared.syncAll(store.data)
-                                store.showToast("Tus cobros aparecerán en el calendario “Cuota”")
+                                store.showToast("Cobros y trabajos aparecerán en el calendario “Cuota”")
                             } else {
                                 alertMessage = CalendarError.noAccess.errorDescription
                             }
@@ -186,7 +272,7 @@ struct CalendarTabView: View {
                         store.data.settings.calendarSync = false
                     }
                 }))
-            Text("Crea un calendario llamado “Cuota” con cada cobro de los próximos meses y una alarma el día anterior y el mismo día. Se actualiza solo cuando cambias algo.")
+            Text("Crea un calendario llamado “Cuota” con tus trabajos del Estudio y cada cobro de los próximos meses y una alarma el día anterior y el mismo día. Se actualiza solo cuando cambias algo.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             if st.calendarSync && calendar.hasEventAccess {
@@ -208,6 +294,7 @@ struct CalendarTabView: View {
 struct DayCell: View {
     let day: Date
     let charges: [Charge]
+    var jobs: [StudioJob] = []
     let isSelected: Bool
     let isToday: Bool
 
@@ -224,6 +311,13 @@ struct DayCell: View {
                 }
             }
             .frame(height: 14)
+            if !jobs.isEmpty {
+                HStack(spacing: 2) {
+                    ForEach(jobs.prefix(3)) { j in
+                        Circle().fill(StudioStyle.color(j.kind)).frame(width: 6, height: 6)
+                    }
+                }
+            }
             if charges.count > 3 {
                 Text("+\(charges.count - 3)").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
             }

@@ -99,4 +99,51 @@ tv.status = .cancelled; tv.cancelledDate = Date()
 log.subscriptions = [tv]; log.settings.countOnlyMyShare = true
 check(abs(ChangeSavings(data: log).monthlyRate - 100) < 0.01, "cancelación: solo mi parte")
 
+// Estudio: cotizador, anticipos y totales
+let prices = StudioPrices()
+var job = StudioJob()
+job.faces = 3; job.color = true; job.removeSomething = true
+job.date = now.addingTimeInterval(2 * day)
+var q = job.quote(prices: prices, today: now, calendar: cal)
+check(q.total == 2080, "dibujo urgente: 3 rostros a color + quitar + 30%")
+job.date = now.addingTimeInterval(5 * day)
+check(job.quote(prices: prices, today: now, calendar: cal).total == 1840, "dibujo en 5 días: +15%")
+job.date = now.addingTimeInterval(20 * day)
+check(job.quote(prices: prices, today: now, calendar: cal).total == 1600, "dibujo sin urgencia")
+var tat = StudioJob(); tat.kind = .tattoo; tat.size = .medium; tat.hours = 3; tat.color = true
+q = tat.quote(prices: prices, today: now, calendar: cal)
+check(q.total == 2015, "tatuaje mediano 3 h a color")
+
+job.total = 2000
+check(job.percent == 0 && job.paymentLabel == "0%", "sin anticipo")
+job.setReceived(400, on: now)
+check(job.percent == 20 && job.remaining == 1600, "anticipo 20%")
+job.setReceived(1000, on: now)
+job.setReceived(700, on: now)
+check(job.received == 700 && job.payments.count == 2, "corrección de lo recibido")
+job.setReceived(300, on: now)
+check(job.received == 300 && job.payments.count == 1, "corrección quita el segundo pago")
+job.setReceived(1999.6, on: now)
+check(job.fullyPaid == false && job.percent == 99, "casi pagado no es 100%")
+job.setReceived(2000, on: now)
+check(job.paymentLabel == "Pagado" && !job.finished, "pagado sin entregar")
+job.delivered = true
+check(job.paymentLabel == "Entregado y pagado" && job.finished, "entregado y pagado")
+
+var studio = StudioData()
+tat.total = 2015; tat.date = now.addingTimeInterval(3 * day); tat.setReceived(500, on: now)
+studio.jobs = [job, tat]
+check(studio.earned(inMonthOf: now, calendar: cal) == 2500, "ganado del mes")
+check(studio.toCollect == 1515 && studio.withoutDeposit == 0 && studio.active.count == 1, "por cobrar y activos")
+check(studio.pending(.tattoo, inMonthOf: now, calendar: cal) == 1, "tatuajes pendientes del mes")
+
+var appData = AppData()
+appData.studio = studio
+let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+let round = try? decoder.decode(AppData.self, from: encoder.encode(appData))
+check(round?.studio.jobs.count == 2 && round?.studio.jobs.last?.total == 2015, "guardar y leer encargos")
+let old = try? decoder.decode(AppData.self, from: Data("{\"version\":1}".utf8))
+check(old?.studio.jobs.isEmpty == true && old?.studio.prices == StudioPrices(), "datos viejos sin Estudio")
+
 exit(failures == 0 ? 0 : 1)

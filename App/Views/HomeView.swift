@@ -25,7 +25,6 @@ struct HomeView: View {
     @State private var search = ""
     @State private var filter: HomeFilter = .all
     @State private var showCancelled = false
-    @State private var showSettings = false
     @State private var showShared = false
 
     var body: some View {
@@ -47,9 +46,10 @@ struct HomeView: View {
                 .padding(.bottom, 40)
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: store.data.subscriptions.map(\.id))
             }
+            .tabBarSpace()
             .scrollDismissesKeyboard(.immediately)
             .background(ThemeBackground(theme: store.data.settings.background))
-            .navigationTitle("Cuota")
+            .navigationTitle("Gastos")
             .searchable(text: $search, prompt: "Buscar")
             .toolbar { toolbarContent }
             .navigationDestination(for: UUID.self) { id in
@@ -63,11 +63,6 @@ struct HomeView: View {
             }
             .onAppear { openSharedIfPending() }
             .onChange(of: store.pendingShared) { openSharedIfPending() }
-            .sheet(isPresented: $showSettings) {
-                SettingsView(onClose: { showSettings = false })
-                    .environmentObject(store)
-                    .environmentObject(CalendarManager.shared)
-            }
             .onAppear(perform: openPending)
             .onChange(of: store.pendingOpenSubID) { openPending() }
             .onChange(of: store.pendingAdd) { openPendingAdd() }
@@ -227,10 +222,6 @@ struct HomeView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Button { showShared = true } label: { Image(systemName: "person.2") }
                 .accessibilityLabel("Compartidos")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                .accessibilityLabel("Ajustes")
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {

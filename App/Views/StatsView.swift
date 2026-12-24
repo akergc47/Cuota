@@ -48,6 +48,7 @@ struct StatsView: View {
                 .padding(.bottom, 30)
             }
             .background(ThemeBackground(theme: st.background))
+            .tabBarSpace()
             .navigationTitle("Estadísticas")
             .navigationDestination(for: UUID.self) { id in SubscriptionDetailView(subID: id) }
         }

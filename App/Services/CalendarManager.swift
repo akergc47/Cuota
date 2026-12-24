@@ -30,6 +30,7 @@ final class CalendarManager: ObservableObject {
     private let eventMapKey = "cuota.calendar.events"
     private let reminderMapKey = "cuota.calendar.reminders"
     private let calendarIDKey = "cuota.calendar.id"
+    private let jobMapKey = "cuota.calendar.jobs"
 
     struct Entry: Codable {
         var ids: [String]
@@ -204,7 +205,60 @@ final class CalendarManager: ObservableObject {
         for key in map.keys {
             if let id = UUID(uuidString: key) { removeEvents(for: id, commit: false) }
         }
+        for key in loadMap(jobMapKey).keys {
+            if let id = UUID(uuidString: key) { removeJobEvent(id, commit: false) }
+        }
         try? store.commit()
+    }
+
+    // MARK: - Encargos del Estudio
+
+    func removeJobEvent(_ id: UUID, commit: Bool = true) {
+        var map = loadMap(jobMapKey)
+        guard let entry = map[id.uuidString] else { return }
+        if hasEventAccess {
+            for eid in entry.ids {
+                if let ev = store.event(withIdentifier: eid) {
+                    try? store.remove(ev, span: .thisEvent, commit: false)
+                }
+            }
+            if commit { try? store.commit() }
+        }
+        map[id.uuidString] = nil
+        saveMap(map, jobMapKey)
+    }
+
+    /// Un evento por encargo sin entregar: cita del tatuaje u hora de entrega del dibujo.
+    private func syncJobs(_ data: AppData) {
+        let st = data.settings
+        let live = Set(data.studio.jobs.filter { !$0.delivered }.map { $0.id.uuidString })
+        for key in loadMap(jobMapKey).keys where !live.contains(key) {
+            if let id = UUID(uuidString: key) { removeJobEvent(id, commit: false) }
+        }
+        for job in data.studio.jobs where !job.delivered {
+            let signature = [job.title, job.clientName, job.kind.rawValue, String(job.date.timeIntervalSince1970),
+                             String(job.hours), job.bodyPlace, String(st.calendarAlarmDaysBefore)].joined(separator: "|")
+            if loadMap(jobMapKey)[job.id.uuidString]?.signature == signature { continue }
+            removeJobEvent(job.id, commit: false)
+            guard let calendar = cuotaCalendar() else { continue }
+            let ev = EKEvent(eventStore: store)
+            let tattoo = job.kind == .tattoo
+            ev.title = "\(tattoo ? "🖋️ Tatuaje" : "🎨 Entrega") · \(job.title) · \(job.clientName)"
+            ev.startDate = job.date
+            ev.endDate = job.date.addingTimeInterval(TimeInterval((tattoo ? max(1, job.hours) : 1) * 3_600))
+            ev.calendar = calendar
+            var notes = "\(job.channel.label) \(job.handle)"
+            if tattoo, !job.bodyPlace.isEmpty { notes += "\nLugar: \(job.bodyPlace)" }
+            ev.notes = notes + "\n— Agregado por Cuota"
+            if st.calendarAlarmDaysBefore > 0 {
+                ev.addAlarm(EKAlarm(relativeOffset: TimeInterval(-st.calendarAlarmDaysBefore * 86_400)))
+            }
+            ev.addAlarm(EKAlarm(relativeOffset: -3_600))
+            guard (try? store.save(ev, span: .thisEvent, commit: true)) != nil, let id = ev.eventIdentifier else { continue }
+            var map = loadMap(jobMapKey)
+            map[job.id.uuidString] = Entry(ids: [id], signature: signature, last: job.date)
+            saveMap(map, jobMapKey)
+        }
     }
 
     /// Sincronización automática: solo toca lo que cambió o se está quedando sin eventos futuros.
@@ -227,6 +281,7 @@ final class CalendarManager: ObservableObject {
             let stale = entry == nil || entry?.signature != signature(s, st) || (entry?.last ?? .distantPast) < soon
             if stale { _ = try? addEvents(for: s, settings: st) }
         }
+        syncJobs(data)
         try? store.commit()
     }
 

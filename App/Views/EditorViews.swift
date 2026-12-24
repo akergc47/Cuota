@@ -403,7 +403,7 @@ struct EditSubscriptionView: View {
             Text("Compartir")
         } footer: {
             if s.isShared {
-                Text("Indica cuánto te paga cada persona por cobro. En Compartidos (botón de las personas, en Inicio) marcas quién ya pagó.")
+                Text("Indica cuánto te paga cada persona por cobro. En Compartidos (botón de las personas, en Gastos) marcas quién ya pagó.")
             }
         }
     }

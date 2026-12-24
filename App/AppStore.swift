@@ -18,6 +18,10 @@ final class AppStore: ObservableObject {
     @Published var pendingOpenSubID: UUID? = nil
     @Published var pendingAdd = false
     @Published var pendingShared = false
+    /// Pestaña a la que alguna pantalla pide saltar.
+    @Published var requestedTab: Int? = nil
+    /// Día que el calendario debe mostrar al abrirse desde Estudio.
+    @Published var calendarFocus: Date? = nil
     @Published var availableUpdate: UpdateInfo? = nil
     @Published var isCheckingUpdate = false
 
@@ -224,6 +228,31 @@ final class AppStore: ObservableObject {
         }
     }
 
+    // MARK: - Estudio
+
+    func job(_ id: UUID) -> StudioJob? { data.studio.jobs.first { $0.id == id } }
+
+    func saveJob(_ job: StudioJob) {
+        if let i = data.studio.jobs.firstIndex(where: { $0.id == job.id }) {
+            data.studio.jobs[i] = job
+        } else {
+            data.studio.jobs.append(job)
+        }
+    }
+
+    func updateJob(_ id: UUID, _ change: (inout StudioJob) -> Void) {
+        guard let i = data.studio.jobs.firstIndex(where: { $0.id == id }) else { return }
+        var j = data.studio.jobs[i]
+        change(&j)
+        data.studio.jobs[i] = j
+    }
+
+    func deleteJob(_ id: UUID) {
+        if let j = job(id) { StudioPhotos.delete(j.photos) }
+        data.studio.jobs.removeAll { $0.id == id }
+        CalendarManager.shared.removeJobEvent(id)
+    }
+
     // MARK: - Pagos
 
     func markPaid(_ id: UUID, due: Date, amount: Double? = nil, note: String = "") {
@@ -322,6 +351,7 @@ final class AppStore: ObservableObject {
     func eraseAll() {
         CalendarManager.shared.removeAllEvents()
         for s in data.subscriptions { CalendarManager.shared.removeReminder(for: s.id) }
+        for j in data.studio.jobs { StudioPhotos.delete(j.photos) }
         var fresh = AppData()
         fresh.settings = data.settings
         fresh.rates = data.rates

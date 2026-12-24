@@ -35,6 +35,7 @@ struct SavingsView: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .background(ThemeBackground(theme: st.background))
+            .tabBarSpace()
             .navigationTitle("Ahorro")
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {

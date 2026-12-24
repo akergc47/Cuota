@@ -88,6 +88,7 @@ struct SubscriptionDetailView: View {
             .padding(16)
             .padding(.bottom, 30)
         }
+        .tabBarSpace()
         .navigationTitle(s.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

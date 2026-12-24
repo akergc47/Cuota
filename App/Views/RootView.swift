@@ -4,7 +4,8 @@ struct RootView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var tab = 0
+    @State private var tab = AppTab.expenses
+    @State private var visited: Set<AppTab> = [.expenses]
     @State private var locked: Bool
     @State private var authenticating = false
 
@@ -25,23 +26,23 @@ struct RootView: View {
     var body: some View {
         let st = store.data.settings
         ZStack {
-            TabView(selection: $tab) {
-                HomeView()
-                    .tabItem { Label("Inicio", systemImage: "wallet.pass.fill") }
-                    .tag(0)
-                CalendarTabView()
-                    .tabItem { Label("Calendario", systemImage: "calendar") }
-                    .tag(1)
-                StudioView()
-                    .tabItem { Label("Estudio", systemImage: "paintbrush.pointed.fill") }
-                    .tag(2)
-                StatsView()
-                    .tabItem { Label("Estadísticas", systemImage: "chart.pie.fill") }
-                    .tag(3)
-                SavingsView()
-                    .tabItem { Label("Ahorro", systemImage: "banknote.fill") }
-                    .tag(4)
+            // Con seis secciones, TabView las escondería en “Más”: se manejan a mano.
+            ForEach(AppTab.allCases, id: \.self) { item in
+                if visited.contains(item) || item == tab {
+                    screen(item)
+                        .opacity(item == tab ? 1 : 0)
+                        .allowsHitTesting(item == tab)
+                        .accessibilityHidden(item != tab)
+                        .zIndex(item == tab ? 1 : 0)
+                }
             }
+
+            VStack {
+                Spacer()
+                FloatingTabBar(tab: $tab)
+            }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+            .zIndex(2)
 
             if let text = store.toast {
                 VStack {
@@ -49,12 +50,19 @@ struct RootView: View {
                     ToastView(text: text)
                 }
                 .allowsHitTesting(false)
+                .zIndex(3)
             }
 
             if locked {
                 LockView(authenticating: authenticating, onUnlock: unlock)
                     .transition(.opacity)
+                    .zIndex(4)
             }
+        }
+        .onChange(of: tab) { _, new in visited.insert(new); hideKeyboard() }
+        .onChange(of: store.requestedTab) {
+            if let raw = store.requestedTab, let wanted = AppTab(rawValue: raw) { tab = wanted }
+            store.requestedTab = nil
         }
         .tint(Color(hex: st.accentHex))
         .preferredColorScheme(colorScheme(st))
@@ -85,10 +93,10 @@ struct RootView: View {
             }
         }
         .onChange(of: store.pendingOpenSubID) {
-            if store.pendingOpenSubID != nil { tab = 0 }
+            if store.pendingOpenSubID != nil { tab = .expenses }
         }
         .onChange(of: store.pendingAdd) {
-            if store.pendingAdd { tab = 0 }
+            if store.pendingAdd { tab = .expenses }
         }
         .onOpenURL { url in
             // cuota://sub/<id>  ·  cuota://calendar
@@ -96,19 +104,30 @@ struct RootView: View {
             switch url.host ?? "" {
             case "sub":
                 if let id = UUID(uuidString: url.lastPathComponent) {
-                    tab = 0
+                    tab = .expenses
                     store.pendingOpenSubID = id
                 }
             case "add":
-                tab = 0
+                tab = .expenses
                 store.pendingAdd = true
-            case "calendar": tab = 1
+            case "calendar": tab = .calendar
             case "shared":
-                tab = 0
+                tab = .expenses
                 store.pendingShared = true
-            case "stats": tab = 3
-            default: tab = 0
+            case "stats": tab = .stats
+            default: tab = .expenses
             }
+        }
+    }
+
+    @ViewBuilder private func screen(_ item: AppTab) -> some View {
+        switch item {
+        case .expenses: HomeView()
+        case .studio: StudioView()
+        case .calendar: CalendarTabView()
+        case .stats: StatsView()
+        case .savings: SavingsView()
+        case .settings: SettingsView()
         }
     }
 

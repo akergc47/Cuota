@@ -712,10 +712,11 @@ struct AppData: Codable {
     var settings: AppSettings = AppSettings()
     var rates: ExchangeRates = ExchangeRates()
     var savings: SavingsData = SavingsData()
+    var studio: StudioData = StudioData()
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case version, subscriptions, settings, rates, savings }
+    enum CodingKeys: String, CodingKey { case version, subscriptions, settings, rates, savings, studio }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -724,5 +725,6 @@ struct AppData: Codable {
         settings = c.value(.settings, settings)
         rates = c.value(.rates, rates)
         savings = c.value(.savings, savings)
+        studio = c.value(.studio, studio)
     }
 }

@@ -125,10 +125,11 @@ struct SettingsView: View {
                     Text("Acerca de")
                 }
             }
+            .tabBarSpace()
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.immediately)
             .background(ThemeBackground(theme: st.background))
-            .navigationTitle("Ajustes")
+            .navigationTitle("Configuración")
             .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 if let onClose { Button("Cerrar", action: onClose) }
@@ -317,6 +318,7 @@ struct AppearanceSettingsView: View {
                 .padding(.vertical, 6)
             }
         }
+        .tabBarSpace()
         .navigationTitle("Apariencia")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { currentIcon = UIApplication.shared.alternateIconName }
@@ -409,6 +411,7 @@ struct NotificationSettingsView: View {
                 }
             }
         }
+        .tabBarSpace()
         .navigationTitle("Notificaciones")
         .navigationBarTitleDisplayMode(.inline)
         .task { await refresh() }
@@ -491,6 +494,7 @@ struct CalendarSettingsView: View {
                 Text("Crea un recordatorio repetitivo por cada suscripción activa en tu lista predeterminada. Al completarlo, aparece el del siguiente cobro.")
             }
         }
+        .tabBarSpace()
         .navigationTitle("Calendario")
         .navigationBarTitleDisplayMode(.inline)
         .alert("Aviso", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
@@ -578,6 +582,7 @@ struct DataSettingsView: View {
                 Button(role: .destructive) { confirmErase = true } label: { Label("Borrar todas las suscripciones", systemImage: "trash") }
             }
         }
+        .tabBarSpace()
         .navigationTitle("Datos")
         .navigationBarTitleDisplayMode(.inline)
         .fileExporter(isPresented: $showExporter, document: exportDoc, contentType: exportType, defaultFilename: exportName) { result in
