@@ -143,7 +143,7 @@ let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
 let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
 let round = try? decoder.decode(AppData.self, from: encoder.encode(appData))
 check(round?.studio.jobs.count == 2 && round?.studio.jobs.last?.total == 2015, "guardar y leer encargos")
-let old = try? decoder.decode(AppData.self, from: Data("{\"version\":1}".utf8))
-check(old?.studio.jobs.isEmpty == true && old?.studio.prices == StudioPrices(), "datos viejos sin Estudio")
+let oldData = try? decoder.decode(AppData.self, from: Data("{\"version\":1}".utf8))
+check(oldData?.studio.jobs.isEmpty == true && oldData?.studio.prices == StudioPrices(), "datos viejos sin Estudio")
 
 exit(failures == 0 ? 0 : 1)
