@@ -142,8 +142,6 @@ struct StudioView: View {
                     .accessibilityLabel("Filtrar")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { store.requestedTab = AppTab.calendar.rawValue } label: { Image(systemName: "calendar") }
-                        .accessibilityLabel("Calendario")
                     Button { sheet = .prices } label: { Image(systemName: "dollarsign.circle") }
                         .accessibilityLabel("Mis precios")
                     Button { sheet = .quote(nil) } label: { Image(systemName: "plus") }
