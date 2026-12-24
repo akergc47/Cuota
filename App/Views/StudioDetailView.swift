@@ -183,6 +183,7 @@ struct StudioJobView: View {
             let changes = [(job.addSomething, "Agregar algo"), (job.removeSomething, "Quitar algo"), (job.improve, "Mejorar imagen")]
                 .filter { $0.0 }.map { $0.1 }
             row("Cambios a la foto", changes.isEmpty ? "Ninguno" : changes.joined(separator: ", "))
+            row("Cuadro", job.frameSize.isEmpty ? "Sin cuadro" : job.frameSize + (job.frameID == nil ? " (fuera de stock)" : ""))
             row("Entrega", when)
         } else {
             row("Cita", when)

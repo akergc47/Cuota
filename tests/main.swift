@@ -105,11 +105,11 @@ var job = StudioJob()
 job.faces = 3; job.color = true; job.removeSomething = true
 job.date = now.addingTimeInterval(2 * day)
 var q = job.quote(prices: prices, today: now, calendar: cal)
-check(q.total == 2080, "dibujo urgente: 3 rostros a color + quitar + 30%")
+check(q.total == 1040, "dibujo urgente: 500 + 2 rostros de 100 + quitar + 30%")
 job.date = now.addingTimeInterval(5 * day)
-check(job.quote(prices: prices, today: now, calendar: cal).total == 1840, "dibujo en 5 días: +15%")
+check(job.quote(prices: prices, today: now, calendar: cal).total == 920, "dibujo en 5 días: +15%")
 job.date = now.addingTimeInterval(20 * day)
-check(job.quote(prices: prices, today: now, calendar: cal).total == 1600, "dibujo sin urgencia")
+check(job.quote(prices: prices, today: now, calendar: cal).total == 800, "dibujo sin urgencia")
 var tat = StudioJob(); tat.kind = .tattoo; tat.size = .medium; tat.hours = 3; tat.color = true
 q = tat.quote(prices: prices, today: now, calendar: cal)
 check(q.total == 2015, "tatuaje mediano 3 h a color")
@@ -145,5 +145,23 @@ let round = try? decoder.decode(AppData.self, from: encoder.encode(appData))
 check(round?.studio.jobs.count == 2 && round?.studio.jobs.last?.total == 2015, "guardar y leer encargos")
 let oldData = try? decoder.decode(AppData.self, from: Data("{\"version\":1}".utf8))
 check(oldData?.studio.jobs.isEmpty == true && oldData?.studio.prices == StudioPrices(), "datos viejos sin Estudio")
+
+// Stock de cuadros
+var stock = StudioData()
+stock.frames = [StudioFrame(width: 30, height: 40, quantity: 2, price: 150)]
+let frame = stock.frames[0]
+check(frame.label == "30 × 40 cm", "medidas del cuadro")
+var framed = StudioJob(); framed.frameID = frame.id; framed.frameSize = frame.label
+framed.date = now.addingTimeInterval(20 * day)
+check(framed.quote(prices: prices, today: now, calendar: cal, framePrice: frame.price).total == 650, "rostro + cuadro")
+stock.save(framed)
+check(stock.available(stock.frames[0]) == 1 && stock.frames[0].quantity == 2, "cuadro apartado")
+check(stock.available(stock.frames[0], excluding: framed.id) == 2, "su propio cuadro no cuenta")
+framed.delivered = true; stock.save(framed)
+check(stock.frames[0].quantity == 1 && stock.available(stock.frames[0]) == 1, "al entregar sale del stock")
+stock.save(framed)
+check(stock.frames[0].quantity == 1, "guardar otra vez no descuenta doble")
+framed.delivered = false; stock.save(framed)
+check(stock.frames[0].quantity == 2, "al desmarcar regresa")
 
 exit(failures == 0 ? 0 : 1)

@@ -233,18 +233,13 @@ final class AppStore: ObservableObject {
     func job(_ id: UUID) -> StudioJob? { data.studio.jobs.first { $0.id == id } }
 
     func saveJob(_ job: StudioJob) {
-        if let i = data.studio.jobs.firstIndex(where: { $0.id == job.id }) {
-            data.studio.jobs[i] = job
-        } else {
-            data.studio.jobs.append(job)
-        }
+        data.studio.save(job)
     }
 
     func updateJob(_ id: UUID, _ change: (inout StudioJob) -> Void) {
-        guard let i = data.studio.jobs.firstIndex(where: { $0.id == id }) else { return }
-        var j = data.studio.jobs[i]
+        guard var j = job(id) else { return }
         change(&j)
-        data.studio.jobs[i] = j
+        data.studio.save(j)
     }
 
     func deleteJob(_ id: UUID) {

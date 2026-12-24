@@ -20,6 +20,8 @@ struct StudioQuoteView: View {
     @State private var picked: [PhotosPickerItem] = []
     @State private var added: [String] = []
     @State private var saved = false
+    @State private var customFrame: Bool
+    @State private var showStock = false
 
     private static let places = ["Antebrazo", "Muñeca", "Hombro", "Pierna", "Espalda"]
 
@@ -32,6 +34,7 @@ struct StudioQuoteView: View {
         _job = State(initialValue: draft)
         _hasKind = State(initialValue: editing != nil)
         _hasDate = State(initialValue: editing != nil)
+        _customFrame = State(initialValue: draft.frameID == nil && !draft.frameSize.isEmpty)
         let five = cal.date(bySettingHour: 17, minute: 0, second: 0, of: Date()) ?? Date()
         _time = State(initialValue: editing?.date ?? five)
         _month = State(initialValue: CalendarTabView.startOfMonth(editing?.date ?? Date()))
@@ -46,6 +49,10 @@ struct StudioQuoteView: View {
         let cal = Billing.cal
         let parts = cal.dateComponents([.hour, .minute], from: time)
         j.date = cal.date(bySettingHour: parts.hour ?? 17, minute: parts.minute ?? 0, second: 0, of: job.date) ?? job.date
+        if j.kind == .tattoo {
+            j.frameID = nil
+            j.frameSize = ""
+        }
         return j
     }
 
@@ -54,6 +61,7 @@ struct StudioQuoteView: View {
         guard let old = editing else { return true }
         return old.kind != j.kind || old.faces != j.faces || old.color != j.color || old.addSomething != j.addSomething
             || old.removeSomething != j.removeSomething || old.improve != j.improve || old.size != j.size
+            || old.frameID != j.frameID || old.frameSize != j.frameSize
             || old.hours != j.hours || !Billing.cal.isDate(old.date, inSameDayAs: j.date)
     }
 
@@ -61,7 +69,8 @@ struct StudioQuoteView: View {
         let j = draft
         if let old = editing, !priceChanged(j) { return (old.lines, old.total) }
         return j.quote(prices: store.data.studio.prices, today: editing?.created ?? Date(),
-                       calendar: Billing.cal, withDate: hasDate)
+                       calendar: Billing.cal, withDate: hasDate,
+                       framePrice: store.data.studio.frames.first { $0.id == j.frameID }?.price ?? 0)
     }
 
     private var titles: [String] {
@@ -211,7 +220,45 @@ struct StudioQuoteView: View {
                 chip("Quitar algo", job.removeSomething) { job.removeSomething.toggle() }
                 chip("Mejorar imagen", job.improve) { job.improve.toggle() }
             }
+            frameFields
         }
+    }
+
+    private var frameFields: some View {
+        let studio = store.data.studio
+        return VStack(alignment: .leading, spacing: 10) {
+            label("Cuadro (medidas)")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
+                chip("Sin cuadro", !customFrame && job.frameSize.isEmpty) { pickFrame(nil) }
+                ForEach(studio.frames) { frame in
+                    let left = studio.available(frame, excluding: job.id)
+                    let on = job.frameID == frame.id
+                    chip("\(frame.label) · \(left == 0 ? "agotado" : "\(left) disp.")", on) { pickFrame(frame) }
+                        .disabled(left == 0 && !on)
+                        .opacity(left == 0 && !on ? 0.45 : 1)
+                }
+                chip("Otra medida", customFrame) {
+                    customFrame = true
+                    job.frameID = nil
+                    job.frameSize = ""
+                }
+            }
+            if customFrame {
+                field("Ej. 50 × 70 cm", $job.frameSize)
+                Text("Esta medida no está en tu stock.").font(.footnote).foregroundStyle(.secondary)
+            }
+            Button { showStock = true } label: {
+                Label(studio.frames.isEmpty ? "Llenar mi stock de cuadros" : "Administrar stock", systemImage: "photo.artframe")
+                    .font(.footnote.weight(.semibold))
+            }
+        }
+        .sheet(isPresented: $showStock) { StudioStockView().environmentObject(store) }
+    }
+
+    private func pickFrame(_ frame: StudioFrame?) {
+        customFrame = false
+        job.frameID = frame?.id
+        job.frameSize = frame?.label ?? ""
     }
 
     private var colorChips: some View {

@@ -20,8 +20,10 @@ enum ContactChannel: String, Codable, CaseIterable, Identifiable {
 }
 
 struct StudioPrices: Codable, Equatable {
+    /// Precio con un solo rostro; cada rostro de más suma `faceExtra`.
     var faceBW: Double = 350
     var faceColor: Double = 500
+    var faceExtra: Double = 100
     var addSomething: Double = 150
     var removeSomething: Double = 100
     var improve: Double = 100
@@ -37,13 +39,14 @@ struct StudioPrices: Codable, Equatable {
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case faceBW, faceColor, addSomething, removeSomething, improve, rush1to3, rush4to6, small, medium, large, hour, tattooColor
+        case faceBW, faceColor, faceExtra, addSomething, removeSomething, improve, rush1to3, rush4to6, small, medium, large, hour, tattooColor
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         faceBW = c.value(.faceBW, faceBW)
         faceColor = c.value(.faceColor, faceColor)
+        faceExtra = c.value(.faceExtra, faceExtra)
         addSomething = c.value(.addSomething, addSomething)
         removeSomething = c.value(.removeSomething, removeSomething)
         improve = c.value(.improve, improve)
@@ -65,6 +68,41 @@ enum TattooSize: Int, Codable, CaseIterable {
         case .medium: return "Mediano 10 cm"
         case .large: return "Grande 20 cm"
         }
+    }
+}
+
+/// Cuadro que se tiene en existencia.
+struct StudioFrame: Codable, Identifiable, Equatable {
+    var id = UUID()
+    /// Medidas en centímetros.
+    var width: Double = 0
+    var height: Double = 0
+    var quantity = 0
+    /// Costo extra al agregarlo a un dibujo (0 = incluido).
+    var price: Double = 0
+
+    init(width: Double, height: Double, quantity: Int, price: Double = 0) {
+        self.width = width
+        self.height = height
+        self.quantity = quantity
+        self.price = price
+    }
+
+    enum CodingKeys: String, CodingKey { case id, width, height, quantity, price }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.value(.id, id)
+        width = c.value(.width, width)
+        height = c.value(.height, height)
+        quantity = c.value(.quantity, quantity)
+        price = c.value(.price, price)
+    }
+
+    var label: String { "\(StudioFrame.number(width)) × \(StudioFrame.number(height)) cm" }
+
+    static func number(_ v: Double) -> String {
+        v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
     }
 }
 
@@ -113,6 +151,10 @@ struct StudioJob: Codable, Identifiable, Equatable {
     var addSomething = false
     var removeSomething = false
     var improve = false
+    /// Cuadro tomado del stock; `nil` = sin cuadro o medida especial.
+    var frameID: UUID? = nil
+    /// Medidas del cuadro pedido; vacío = sin cuadro.
+    var frameSize = ""
 
     // Tatuaje
     var size: TattooSize = .medium
@@ -133,7 +175,7 @@ struct StudioJob: Codable, Identifiable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, created, kind, client, channel, handle, name, date, faces, addSomething, removeSomething, improve
-        case size, bodyPlace, hours, color, total, lines, payments, delivered, deliveredDate, notes, photos
+        case frameID, frameSize, size, bodyPlace, hours, color, total, lines, payments, delivered, deliveredDate, notes, photos
     }
 
     init(from decoder: Decoder) throws {
@@ -150,6 +192,8 @@ struct StudioJob: Codable, Identifiable, Equatable {
         addSomething = c.value(.addSomething, addSomething)
         removeSomething = c.value(.removeSomething, removeSomething)
         improve = c.value(.improve, improve)
+        frameID = try? c.decodeIfPresent(UUID.self, forKey: .frameID)
+        frameSize = c.value(.frameSize, frameSize)
         size = c.value(.size, size)
         bodyPlace = c.value(.bodyPlace, bodyPlace)
         hours = c.value(.hours, hours)
@@ -217,13 +261,19 @@ struct StudioJob: Codable, Identifiable, Equatable {
     }
 
     /// Cotización del encargo con los precios dados. `withDate` = ya se eligió la fecha.
-    func quote(prices p: StudioPrices, today: Date, calendar: Calendar, withDate: Bool = true) -> (lines: [QuoteLine], total: Double) {
+    func quote(prices p: StudioPrices, today: Date, calendar: Calendar, withDate: Bool = true, framePrice: Double = 0) -> (lines: [QuoteLine], total: Double) {
         var out: [QuoteLine] = []
         var sum: Double = 0
         switch kind {
         case .drawing:
-            var sub = Double(faces) * (color ? p.faceColor : p.faceBW)
-            out.append(QuoteLine(label: "\(faces) \(faces == 1 ? "rostro" : "rostros") \(color ? "a color" : "blanco y negro")", amount: sub))
+            var sub = color ? p.faceColor : p.faceBW
+            out.append(QuoteLine(label: "1 rostro \(color ? "a color" : "blanco y negro")", amount: sub))
+            let more = max(0, faces - 1)
+            if more > 0 {
+                let amount = Double(more) * p.faceExtra
+                sub += amount
+                out.append(QuoteLine(label: "\(more) \(more == 1 ? "rostro adicional" : "rostros adicionales")", amount: amount, extra: true))
+            }
             for (on, label, price) in [(addSomething, "Agregar algo", p.addSomething),
                                        (removeSomething, "Quitar algo", p.removeSomething),
                                        (improve, "Mejorar imagen", p.improve)] where on {
@@ -239,6 +289,11 @@ struct StudioJob: Codable, Identifiable, Equatable {
                     out.append(QuoteLine(label: label, amount: rush, extra: true))
                     sum += rush
                 }
+            }
+            if !frameSize.isEmpty {
+                // El cuadro no lleva recargo por urgencia.
+                out.append(QuoteLine(label: "Cuadro \(frameSize)", amount: framePrice > 0 ? framePrice : nil, extra: true))
+                sum += framePrice
             }
         case .tattoo:
             let base: Double
@@ -266,15 +321,47 @@ struct StudioJob: Codable, Identifiable, Equatable {
 struct StudioData: Codable, Equatable {
     var jobs: [StudioJob] = []
     var prices = StudioPrices()
+    var frames: [StudioFrame] = []
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case jobs, prices }
+    enum CodingKeys: String, CodingKey { case jobs, prices, frames }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         jobs = c.value(.jobs, jobs)
         prices = c.value(.prices, prices)
+        frames = c.value(.frames, frames)
+    }
+
+    /// Cuadros de esa medida apartados por dibujos sin entregar.
+    func reserved(_ frameID: UUID, excluding jobID: UUID? = nil) -> Int {
+        jobs.filter { $0.frameID == frameID && !$0.delivered && $0.id != jobID }.count
+    }
+
+    func available(_ frame: StudioFrame, excluding jobID: UUID? = nil) -> Int {
+        max(0, frame.quantity - reserved(frame.id, excluding: jobID))
+    }
+
+    /// Guarda el encargo. Al entregarse, su cuadro sale del stock (y regresa si se desmarca).
+    mutating func save(_ job: StudioJob) {
+        let index = jobs.firstIndex { $0.id == job.id }
+        let before = index.flatMap { jobs[$0].delivered ? jobs[$0].frameID : nil }
+        let after = job.delivered ? job.frameID : nil
+        if before != after {
+            adjust(before, by: 1)
+            adjust(after, by: -1)
+        }
+        if let index {
+            jobs[index] = job
+        } else {
+            jobs.append(job)
+        }
+    }
+
+    private mutating func adjust(_ frameID: UUID?, by n: Int) {
+        guard let frameID, let i = frames.firstIndex(where: { $0.id == frameID }) else { return }
+        frames[i].quantity += n
     }
 
     /// Sin terminar (falta entregar o cobrar), por fecha.

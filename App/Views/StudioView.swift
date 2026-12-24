@@ -17,12 +17,14 @@ enum StudioSheet: Identifiable {
     case job(UUID)
     case quote(StudioJob?)
     case prices
+    case stock
 
     var id: String {
         switch self {
         case .job(let id): return "job-\(id.uuidString)"
         case .quote(let job): return "quote-\(job?.id.uuidString ?? "new")"
         case .prices: return "prices"
+        case .stock: return "stock"
         }
     }
 }
@@ -142,6 +144,8 @@ struct StudioView: View {
                     .accessibilityLabel("Filtrar")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { sheet = .stock } label: { Image(systemName: "photo.artframe") }
+                        .accessibilityLabel("Stock de cuadros")
                     Button { sheet = .prices } label: { Image(systemName: "dollarsign.circle") }
                         .accessibilityLabel("Mis precios")
                     Button { sheet = .quote(nil) } label: { Image(systemName: "plus") }
@@ -154,6 +158,7 @@ struct StudioView: View {
                     case .job(let id): StudioJobView(jobID: id)
                     case .quote(let job): StudioQuoteView(editing: job)
                     case .prices: StudioPricesView()
+                    case .stock: StudioStockView()
                     }
                 }
                 .environmentObject(store)

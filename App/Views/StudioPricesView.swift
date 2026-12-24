@@ -10,8 +10,9 @@ struct StudioPricesView: View {
         NavigationStack {
             Form {
                 Section {
-                    money("Rostro blanco y negro", $draft.faceBW)
-                    money("Rostro a color", $draft.faceColor)
+                    money("Un rostro blanco y negro", $draft.faceBW)
+                    money("Un rostro a color", $draft.faceColor)
+                    money("Cada rostro adicional", $draft.faceExtra)
                     money("Agregar algo", $draft.addSomething)
                     money("Quitar algo", $draft.removeSomething)
                     money("Mejorar imagen", $draft.improve)
