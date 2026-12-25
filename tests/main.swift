@@ -164,4 +164,12 @@ check(stock.frames[0].quantity == 1, "guardar otra vez no descuenta doble")
 framed.delivered = false; stock.save(framed)
 check(stock.frames[0].quantity == 2, "al desmarcar regresa")
 
+// Estado de cada cobro del mes
+var rent = Subscription(name: "Renta", amount: 100, currency: "MXN", firstChargeDate: now.addingTimeInterval(-10 * day))
+rent.autoPay = false
+check(Billing.state(rent, on: now.addingTimeInterval(5 * day), now: now) == .pending, "cobro por venir")
+check(Billing.state(rent, on: rent.firstChargeDate, now: now) == .overdue, "cobro manual vencido")
+rent.autoPay = true
+check(Billing.state(rent, on: rent.firstChargeDate, now: now) == .paid, "automático que ya pasó")
+
 exit(failures == 0 ? 0 : 1)

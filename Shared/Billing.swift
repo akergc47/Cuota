@@ -123,6 +123,19 @@ enum Billing {
         s.payments.contains { sameDay($0.dueDate, date) }
     }
 
+    enum ChargeState { case paid, overdue, past, pending }
+
+    /// Cómo va un cobro concreto. Los automáticos que ya pasaron cuentan como pagados.
+    static func state(_ s: Subscription, on date: Date, now: Date = Date()) -> ChargeState {
+        if isPaid(s, on: date) { return .paid }
+        let today = cal.startOfDay(for: now)
+        if date >= today { return .pending }
+        if s.autoPay { return .paid }
+        // Lo anterior a cuando capturaste el gasto no se marca como vencido.
+        let counts = date >= cal.startOfDay(for: s.createdAt) || sameDay(date, s.firstChargeDate)
+        return counts ? .overdue : .past
+    }
+
     struct Due: Hashable {
         let date: Date
         let overdue: Bool

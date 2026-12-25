@@ -39,9 +39,10 @@ struct AmountStack: View {
 struct SubMenuItems: View {
     @EnvironmentObject var store: AppStore
     let sub: Subscription
+    var allowPay = true
 
     var body: some View {
-        if let due = Billing.due(sub), !Billing.isPaid(sub, on: due.date) {
+        if allowPay, let due = Billing.due(sub), !Billing.isPaid(sub, on: due.date) {
             Button {
                 store.markPaid(sub.id, due: due.date)
                 store.showToast("\(sub.name): pago registrado")

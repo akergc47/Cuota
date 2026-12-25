@@ -26,6 +26,7 @@ struct HomeView: View {
     @State private var filter: HomeFilter = .all
     @State private var showCancelled = false
     @State private var showShared = false
+    @AppStorage("cuota.home.byMonth") private var byMonth = true
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -142,6 +143,20 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
         } else {
+            Picker("Agrupar", selection: $byMonth.animation()) {
+                Text("Por mes").tag(true)
+                Text("Todas").tag(false)
+            }
+            .pickerStyle(.segmented)
+        }
+
+        if byMonth {
+            // Incluye las vencidas: sus cobros también son de estos meses.
+            let ids = Set(all.filter { $0.status == .active }.map(\.id))
+            if !ids.isEmpty {
+                MonthGroupsView(ids: ids, onOpen: openSub)
+            }
+        } else if !active.isEmpty {
             SubscriptionCollection(subs: active, onOpen: openSub)
         }
 
