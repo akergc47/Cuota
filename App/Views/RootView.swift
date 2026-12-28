@@ -8,6 +8,8 @@ struct RootView: View {
     @State private var visited: Set<AppTab> = [.expenses]
     @State private var locked: Bool
     @State private var authenticating = false
+    /// Se decide al arrancar, antes de que termine la bienvenida.
+    @State private var isNewInstall = !AppStore.shared.data.settings.hasOnboarded
 
     init() {
         _locked = State(initialValue: AppStore.shared.data.settings.biometricLock)
@@ -26,6 +28,10 @@ struct RootView: View {
     var body: some View {
         let st = store.data.settings
         ZStack {
+            WhatsNewPresenter(ready: st.hasOnboarded && !locked,
+                              isNewInstall: isNewInstall,
+                              tint: Color(hex: st.accentHex))
+
             // Con seis secciones, TabView las escondería en “Más”: se manejan a mano.
             ForEach(AppTab.allCases, id: \.self) { item in
                 if visited.contains(item) || item == tab {
