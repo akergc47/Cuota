@@ -1,6 +1,6 @@
 // Pantallas personales: Gastos, Presupuestos, Calendario, Estadísticas, Ahorro y Configuración.
 import * as C from './core.js';
-import { S, pl, esc, money, money0, fDate, fTime, fRel, MESES, DIAS, cap, mesCorto, bar, stat, seg, chips, PLUS, head, empty, toast, commit, save, render, go, modal, closeModal, form, confirmBox, openUrl, saveFile, importBackup, exportBackup, linkPhone, refreshRates, checkUpdates, call, isApp, BG_LIST } from './app.js';
+import { S, pl, esc, money, money0, fDate, fTime, fRel, MESES, DIAS, cap, mesCorto, bar, stat, seg, chips, PLUS, head, empty, toast, commit, save, render, go, modal, closeModal, form, confirmBox, openUrl, saveFile, importBackup, exportBackup, linkPhone, refreshRates, checkUpdates, showNews, novedades, call, isApp, BG_LIST } from './app.js';
 import { openJob, newJobForm, openConsumable, purchaseForm } from './v_studio.js';
 
 const L = () => new C.Ledger(S.data);
@@ -395,6 +395,7 @@ function goalForm(g) {
 // ================= CONFIGURACIÓN =================
 const sw = (path, on, label) => `<button class="switch" role="switch" aria-checked="${!!on}" aria-label="${label}" data-act="toggle" data-path="${path}"></button>`;
 const crow = (t, s, ctrl) => `<div class="line" style="padding:12px 0"><div class="grow"><div class="b" style="font-size:13px">${t}</div><p class="s">${s}</p></div>${ctrl}</div>`;
+const newsHtml = items => `<ul class="news">${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
 function vConfig() {
   const d = D(), st = d.settings;
   const accents = ['#7C5CFF', '#0A84FF', '#30D158', '#FF9F0A', '#FF375F', '#BF5AF2', '#64D2FF', '#FFD60A', '#AC8E68'];
@@ -422,7 +423,12 @@ function vConfig() {
       ${crow('Contar solo mi parte', 'En gastos compartidos, resta lo que te pagan', sw('settings.countOnlyMyShare', st.countOnlyMyShare, 'Contar solo mi parte'))}
       ${crow('Precios del Estudio', 'Rostro, extras, tamaños de tatuaje y recargos', '<button class="btn sm ghost" data-act="prices">Editar</button>')}
       ${crow('Cuadros en stock', 'Medidas y existencias para los dibujos', '<button class="btn sm ghost" data-act="frames">Editar</button>')}
-      ${crow('Actualizaciones', `Cuota para PC ${esc(S.version)} · busca versiones nuevas en GitHub`, '<button class="btn sm ghost" data-act="updates">Buscar</button>')}</section></div>`;
+      </section></div>
+    <div class="row"><section class="p" style="flex:1 1 360px"><h2 class="h">Actualizaciones</h2>
+      ${crow(`Cuota para PC ${esc(S.version)}`, 'Descarga solo lo que cambió, se instala encima y se vuelve a abrir sola', '<button class="btn sm" data-act="updates">Buscar ahora</button>')}
+      ${crow('Buscar al abrir', 'Revisa GitHub al abrir la app y cada 6 horas', sw('pc.autoUpdates', d.pc.autoUpdates !== false, 'Buscar actualizaciones al abrir'))}</section>
+    <section class="p" style="flex:1 1 360px"><h2 class="h">Novedades</h2><p class="s" style="margin:4px 0 10px">Lo que trajo la versión ${esc(S.version)}</p>${newsHtml(novedades.current(S.version).cambios)}
+      ${novedades.NOVEDADES.length > 1 ? '<button class="btn ghost sm" data-act="news-all" style="margin-top:12px">Ver versiones anteriores</button>' : ''}</section></div>`;
 }
 
 // ================= ACCIONES =================
@@ -488,6 +494,7 @@ export const personalActions = {
   autostart: () => call('set_autostart', { enabled: !S.ui.autostart }).then(v => { S.ui.autostart = v; render(); toast(v ? 'Cuota abrirá al iniciar Windows' : 'Ya no abrirá al iniciar Windows'); }).catch(e => toast(String(e))),
   rates: () => refreshRates(true),
   updates: () => checkUpdates(true),
+  'news-all': () => showNews([novedades.current(S.version), ...novedades.NOVEDADES.slice(1)], 'Novedades de Cuota para PC'),
 };
 export const personalChange = {
   gSort: el => { S.ui.gSort = el.value; render(); },

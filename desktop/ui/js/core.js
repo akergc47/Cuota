@@ -97,7 +97,7 @@ export function emptyPC() {
   return {
     clients: [], consumables: [], purchases: [], products: [], sales: [], budgets: [],
     tutorials: [], practice: [], practiceGoalMin: 300, hiddenTutorials: [], notified: {},
-    notifyStudio: true, notifyRestock: true,
+    notifyStudio: true, notifyRestock: true, autoUpdates: true,
   };
 }
 

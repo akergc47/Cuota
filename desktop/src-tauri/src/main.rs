@@ -3,9 +3,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod link;
+mod update;
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
@@ -165,9 +167,54 @@ fn app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+/// Lo último que encontró la búsqueda de actualizaciones.
+#[derive(Default)]
+struct UpdateState(Mutex<Option<update::Plan>>);
+
+#[tauri::command]
+async fn update_check(state: tauri::State<'_, UpdateState>) -> Result<update::Check, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (check, plan) = tauri::async_runtime::spawn_blocking(move || update::check(&exe))
+        .await
+        .map_err(|e| e.to_string())??;
+    *state.0.lock().unwrap() = plan;
+    Ok(check)
+}
+
+/// Descarga e instala la versión encontrada, y reabre la app ya actualizada.
+#[tauri::command]
+async fn update_install(app: AppHandle, state: tauri::State<'_, UpdateState>) -> Result<(), String> {
+    use tauri::Emitter;
+    let plan = state.0.lock().unwrap().clone().ok_or("Primero busca la actualización")?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let handle = app.clone();
+    let exe2 = exe.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        update::install(&plan, &exe2, |got, total| {
+            let _ = handle.emit("update-progress", serde_json::json!({ "got": got, "total": total }));
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let _ = app.emit("update-progress", serde_json::json!({ "done": true }));
+    update::relaunch(&exe, &[])?;
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    app.exit(0);
+    Ok(())
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(code) = update::cli(&args) {
+        std::process::exit(code);
+    }
+    // Borra el .exe anterior y lo que haya sobrado de una actualización.
+    if let Ok(exe) = std::env::current_exe() {
+        std::thread::spawn(move || update::cleanup(&exe, std::time::Duration::from_secs(30)));
+    }
     tauri::Builder::default()
         .manage(link::LinkState::default())
+        .manage(UpdateState::default())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -185,6 +232,8 @@ fn main() {
             set_autostart,
             get_autostart,
             app_version,
+            update_check,
+            update_install,
             link::start_link,
             link::stop_link
         ])

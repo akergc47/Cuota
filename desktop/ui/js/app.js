@@ -1,6 +1,7 @@
 // Cuota para PC · arranque, guardado, ventanas emergentes y avisos.
 import * as C from './core.js';
 import { VIEWS, NAV } from './views.js';
+import * as N from './novedades.js';
 
 const tauri = window.__TAURI__?.core;
 const invoke = (cmd, args) => tauri ? tauri.invoke(cmd, args) : Promise.reject(new Error('sin Tauri'));
@@ -10,6 +11,8 @@ export const S = {
   route: 'gastos',
   ui: {},            // estado de cada pantalla (filtros, selección, mes del calendario…)
   version: '1.0.0',
+  hadFile: false,     // ya había datos guardados al abrir
+  updating: false,    // hay una actualización instalándose
 };
 
 // ---------- Utilidades de interfaz ----------
@@ -69,6 +72,7 @@ export function save() {
   saveTimer = setTimeout(flush, 350);
 }
 async function flush() {
+  clearTimeout(saveTimer);
   const json = JSON.stringify(S.data);
   if (tauri) {
     try { await invoke('save_data', { json }); } catch (e) { toast('No se pudo guardar: ' + e); }
@@ -79,6 +83,7 @@ export function commit() { save(); render(); }
 async function load() {
   let raw = '';
   try { raw = tauri ? await invoke('load_data') : (localStorage.getItem('cuota-data') || ''); } catch (e) { toast('No se pudieron leer tus datos'); }
+  S.hadFile = !!raw;
   if (raw) {
     try { S.data = C.normalize(JSON.parse(raw)); } catch { S.data = C.emptyData(); toast('Tus datos no se pudieron leer; se guardó una copia en Respaldos'); }
   } else S.data = C.emptyData();
@@ -318,21 +323,67 @@ export async function refreshRates(force = false) {
   if (force) toast('No se pudieron descargar los tipos de cambio');
 }
 
-// Busca versiones nuevas de la app de PC en GitHub.
+// ---------- Actualizaciones ----------
+const mb = n => `${(n / 1048576).toFixed(n < 1048576 ? 2 : 1)} MB`;
+const newsList = items => `<ul class="news">${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+
+// Busca versiones nuevas en GitHub y, si hay, ofrece instalarla desde aquí.
 export async function checkUpdates(manual = false) {
-  try {
-    const res = await fetch('https://api.github.com/repos/akergc47/Cuota/releases?per_page=20');
-    const list = await res.json();
-    const rel = list.find(r => /^pc-v/.test(r.tag_name));
-    if (!rel) { if (manual) toast('No hay versiones de PC publicadas todavía'); return; }
-    const latest = rel.tag_name.replace(/^pc-v/, '');
-    const newer = latest.split('.').map(Number).reduce((acc, n, i) => acc ?? (n > (S.version.split('.').map(Number)[i] || 0) ? true : n < (S.version.split('.').map(Number)[i] || 0) ? false : null), null);
-    if (newer) {
-      modal(`<h2>Hay una versión nueva</h2><p style="margin:0">Cuota para PC ${esc(latest)} está lista. Tienes la ${esc(S.version)}.</p><div class="foot"><button class="btn ghost" data-act="close">Después</button><button class="btn" data-act="open-release">Descargar</button></div>`);
-      document.querySelector('[data-act=open-release]').onclick = () => { closeModal(); openUrl(rel.html_url); };
-    } else if (manual) toast(`Tienes la versión más nueva (${S.version})`);
-  } catch { if (manual) toast('No se pudo revisar GitHub'); }
+  if (!tauri) { if (manual) toast('Disponible en la app de Windows'); return; }
+  if (S.updating) return;
+  if (manual) toast('Buscando actualizaciones…');
+  let c;
+  try { c = await invoke('update_check'); } catch (e) { if (manual) toast(String(e)); return; }
+  if (!c.available) { if (manual) toast(`Tienes la versión más nueva (${S.version})`); return; }
+  if (document.querySelector('.modal') && !manual) return;
+  if (c.kind === 'pagina') {
+    modal(`<h2>Hay una versión nueva</h2><p style="margin:0">Cuota para PC ${esc(c.version)} está lista. Tienes la ${esc(S.version)}.</p><p class="s">Esta versión se descarga desde GitHub.</p><div class="foot"><button class="btn ghost" data-act="close">Después</button><button class="btn" data-act="upd-page">Descargar</button></div>`);
+    document.querySelector('[data-act=upd-page]').onclick = () => { closeModal(); openUrl(c.page); };
+    return;
+  }
+  const what = c.kind === 'parche' ? `Solo se descargan los cambios: ${mb(c.size)}.` : `Descarga de ${mb(c.size)}.`;
+  modal(`<h2>Hay una versión nueva</h2><p style="margin:0">Cuota para PC ${esc(c.version)} está lista. Tienes la ${esc(S.version)}.</p>${c.notes?.length ? `<p class="k" style="margin:14px 0 4px">Qué trae</p>${newsList(c.notes)}` : ''}<p class="s">${what} Cuota se cierra y se vuelve a abrir sola; tus datos no se tocan.</p><div class="foot"><button class="btn ghost" data-act="close">Después</button><button class="btn" data-act="upd-now">Actualizar ahora</button></div>`);
+  document.querySelector('[data-act=upd-now]').onclick = () => installUpdate(c);
 }
+
+async function installUpdate(c) {
+  S.updating = true;
+  await flush();
+  modal(`<h2>Actualizando a la ${esc(c.version)}</h2><p class="s" id="upd-txt" style="margin:6px 0 10px">Descargando…</p><div class="bar"><div id="upd-bar" style="width:0%"></div></div><p class="s" style="margin-top:12px">No cierres Cuota; se va a cerrar y abrir sola en unos segundos.</p>`);
+  const ev = window.__TAURI__?.event;
+  let un = null;
+  try {
+    un = ev ? await ev.listen('update-progress', e => {
+      const p = e.payload || {}, t = document.getElementById('upd-txt'), b = document.getElementById('upd-bar');
+      if (p.done) { if (t) t.textContent = 'Listo. Abriendo la versión nueva…'; if (b) b.style.width = '100%'; return; }
+      const pct = p.total ? Math.round(p.got / p.total * 100) : 0;
+      if (b) b.style.width = pct + '%';
+      if (t) t.textContent = pct >= 100 ? 'Instalando…' : `Descargando… ${mb(p.got)} de ${mb(p.total)}`;
+    }) : null;
+  } catch {}
+  try {
+    await invoke('update_install');
+  } catch (e) {
+    S.updating = false; un?.();
+    modal(`<h2>No se pudo actualizar</h2><p style="margin:0">${esc(String(e))}</p><p class="s">Tu versión actual sigue igual. Puedes intentarlo otra vez o descargarla desde GitHub.</p><div class="foot"><button class="btn ghost" data-act="close">Cerrar</button><button class="btn" data-act="upd-page">Abrir GitHub</button></div>`);
+    document.querySelector('[data-act=upd-page]').onclick = () => { closeModal(); openUrl(c.page); };
+  }
+}
+
+// Novedades al abrir la primera vez después de actualizar.
+function whatsNew() {
+  const pc = S.data.pc, seen = pc.lastSeenVersion;
+  if (seen === S.version || S.version === '1.0.0') return;
+  pc.lastSeenVersion = S.version; save();
+  if (!seen && !S.hadFile) return;          // primera vez que se abre: nada que comparar
+  const list = seen ? N.since(seen, S.version) : [N.current(S.version)];
+  if (!list.length) return;
+  showNews(list, `Novedades de Cuota ${S.version}`);
+}
+export function showNews(list, title) {
+  modal(`<h2>${esc(title)}</h2>${list.map((n, i) => `${list.length > 1 ? `<p class="k" style="margin:${i ? 14 : 4}px 0 4px">Versión ${esc(n.version)}</p>` : ''}${newsList(n.cambios)}`).join('')}<div class="foot"><button class="btn" data-act="close">Entendido</button></div>`);
+}
+export const novedades = N;
 
 // ---------- Eventos globales ----------
 import { ACTIONS, CHANGES } from './views.js';
@@ -344,6 +395,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const act = el.dataset.act;
+  if (S.updating && (act === 'modal-bg' || act === 'close')) return;
   if (act === 'modal-bg') { if (e.target === el) { closeModal(); modalClose?.(); } return; }
   if (act === 'close') { closeModal(); modalClose?.(); return; }
   if (act === 'go') { go(el.dataset.v); return; }
@@ -362,14 +414,18 @@ document.addEventListener('input', e => {
     if (el) { el.focus(); el.setSelectionRange(pos, pos); }
   }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.modal')) { closeModal(); modalClose?.(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.modal') && !S.updating) { closeModal(); modalClose?.(); } });
 
 (async () => {
   await load();
   render();
+  whatsNew();
   refreshRates();
   checkAlerts();
   setInterval(checkAlerts, 30 * 60_000);
   setInterval(() => { if (!document.querySelector('.modal')) render(); }, 10 * 60_000);
-  if (S.data.settings.autoCheckUpdates !== false) setTimeout(() => checkUpdates(false), 4000);
+  if (S.data.pc.autoUpdates !== false) {
+    setTimeout(() => checkUpdates(false), 4000);
+    setInterval(() => checkUpdates(false), 6 * 3600_000);
+  }
 })();
