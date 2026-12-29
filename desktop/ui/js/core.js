@@ -525,3 +525,37 @@ export function csv(rows) {
   const f = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return rows.map(r => r.map(f).join(',')).join('\r\n');
 }
+
+// ---------- Datos que llegan del iPhone por el código QR ----------
+/// Reemplaza los gastos con los del iPhone y agrega o actualiza los pedidos que manda,
+/// conservando lo que solo existe en la PC (clientes, etapa, estilo, materiales, gastos del estudio).
+export function mergeSync(cur, envelope) {
+  const inc = envelope?.data || {};
+  const oldSubs = Object.fromEntries(cur.subscriptions.map(s => [s.id, s]));
+  const subs = (inc.subscriptions || []).map(s => {
+    const o = oldSubs[s.id];
+    if (o?.business && s.business == null) s.business = true;
+    return normSub(s);
+  });
+  let added = 0, updated = 0;
+  for (const j of inc.studio?.jobs || []) {
+    const i = cur.studio.jobs.findIndex(x => x.id === j.id);
+    if (i >= 0) {
+      const o = cur.studio.jobs[i];
+      for (const k of ['stage', 'style', 'materials', 'clientId']) if (j[k] == null && o[k] != null) j[k] = o[k];
+      if (j.delivered) j.stage = 'delivered';
+      else if (o.stage === 'delivered' || !j.stage) delete j.stage;
+      cur.studio.jobs[i] = normJob(j); updated++;
+    } else { cur.studio.jobs.push(normJob(j)); added++; }
+  }
+  cur.subscriptions = subs;
+  if (inc.studio?.prices) cur.studio.prices = { ...DEFAULT_PRICES, ...inc.studio.prices };
+  if (Array.isArray(inc.studio?.frames) && inc.studio.frames.length) cur.studio.frames = inc.studio.frames;
+  const r = inc.rates;
+  if (r?.updated && (!cur.rates.updated || parse(r.updated) > parse(cur.rates.updated))) cur.rates = r;
+  if (inc.settings?.homeCurrency) cur.settings.homeCurrency = inc.settings.homeCurrency;
+  for (const k of ['countOnlyMyShare', 'reminderDays']) if (inc.settings?.[k] != null) cur.settings[k] = inc.settings[k];
+  linkClients(cur);
+  cur.pc.lastSync = { at: iso(new Date()), device: envelope.device || 'iPhone', subs: subs.length, jobs: (inc.studio?.jobs || []).length };
+  return { subs: subs.length, added, updated };
+}

@@ -1,6 +1,6 @@
 // Pantallas personales: Gastos, Presupuestos, Calendario, Estadísticas, Ahorro y Configuración.
 import * as C from './core.js';
-import { S, pl, esc, money, money0, fDate, fTime, fRel, MESES, DIAS, cap, mesCorto, bar, stat, seg, chips, PLUS, head, empty, toast, commit, save, render, go, modal, closeModal, form, confirmBox, openUrl, saveFile, importBackup, exportBackup, refreshRates, checkUpdates, call, isApp, BG_LIST } from './app.js';
+import { S, pl, esc, money, money0, fDate, fTime, fRel, MESES, DIAS, cap, mesCorto, bar, stat, seg, chips, PLUS, head, empty, toast, commit, save, render, go, modal, closeModal, form, confirmBox, openUrl, saveFile, importBackup, exportBackup, linkPhone, refreshRates, checkUpdates, call, isApp, BG_LIST } from './app.js';
 import { openJob, newJobForm, openConsumable, purchaseForm } from './v_studio.js';
 
 const L = () => new C.Ledger(S.data);
@@ -405,7 +405,8 @@ function vConfig() {
       <p class="k" style="margin:16px 0 8px">Fondo</p><div class="chips">${bgs.map(([k, l]) => `<button class="chip${(st.background || 'system') === k ? ' on' : ''}" data-act="set" data-path="settings.background" data-v="${k}"><span class="dot" style="background:linear-gradient(180deg,${(BG_LIST[k] || ['#1A1A20', '#0E0E12']).slice(0, 2).join(',')})"></span>${l}</button>`).join('')}</div>
       ${crow('Ocultar montos', 'Modo privado en toda la app', sw('settings.hideAmounts', st.hideAmounts, 'Ocultar montos'))}${crow('Mostrar centavos', 'Montos con dos decimales', sw('settings.showCents', st.showCents !== false, 'Mostrar centavos'))}${crow('Mostrar canceladas', 'En la lista de Gastos', sw('settings.showCancelled', st.showCancelled !== false, 'Mostrar canceladas'))}</section>
     <section class="p" style="flex:1 1 360px"><h2 class="h">Datos y respaldo</h2>
-      ${crow('Importar respaldo del iPhone', 'Archivo .json de Cuota: gastos, estudio y ahorro pasan tal cual', '<button class="btn sm" data-act="import">Importar</button>')}
+      ${crow('Conectar con iPhone', D().pc.lastSync ? `Última vez: ${fDate(D().pc.lastSync.at)}, ${D().pc.lastSync.subs} gastos y ${D().pc.lastSync.jobs} pedidos` : 'Escanea un código QR desde Cuota del iPhone para traer tus gastos y pedidos', '<button class="btn sm" data-act="link-pc">Mostrar código</button>')}
+      ${crow('Importar respaldo del iPhone', 'Archivo .json de Cuota: gastos, estudio y ahorro pasan tal cual', '<button class="btn sm ghost" data-act="import-file">Importar</button>')}
       ${crow('Exportar para el iPhone', 'El mismo formato; tu iPhone lo abre sin perder nada', '<button class="btn sm ghost" data-act="export">Exportar</button>')}
       ${crow('Exportar a Excel', 'Gastos, pagos, pedidos y consumibles en CSV', `<select aria-label="Qué exportar" data-act-change="csv" style="width:auto"><option value="">Elegir…</option><option value="subs">Gastos</option><option value="pays">Pagos</option><option value="jobs">Pedidos</option><option value="supplies">Consumibles</option></select>`)}
       ${crow('Respaldo automático', 'Una copia diaria (se guardan las últimas 10)', `<button class="btn sm ghost" data-act="open-folder">Abrir carpeta</button>`)}</section></div>
@@ -456,7 +457,9 @@ export const personalActions = {
     save(); subDetail(s.id); render();
   },
   'open-url': el => openUrl(el.dataset.url),
-  import: () => importBackup(),
+  import: () => modal(`<h2>Traer datos del iPhone</h2><div class="stack"><button class="btn" data-act="link-pc">Con código QR (misma red Wi-Fi)</button><p class="s">El iPhone escanea el código y manda tus gastos, pagos y pedidos pendientes.</p><button class="btn ghost" data-act="import-file">Desde un archivo de respaldo (.json)</button><p class="s">Reemplaza gastos, estudio y ahorro con los del respaldo.</p></div><div class="foot"><button class="btn ghost" data-act="close">Cancelar</button></div>`),
+  'import-file': () => { closeModal(); importBackup(); },
+  'link-pc': () => { closeModal(); linkPhone(); },
   export: () => exportBackup(),
   budget: el => budgetForm(D().pc.budgets.find(b => b.id === el.dataset.id)),
   'budget-new': () => budgetForm(null),

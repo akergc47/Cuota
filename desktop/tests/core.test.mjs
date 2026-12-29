@@ -34,5 +34,13 @@ eq(n.futuro.x, 1, 'conserva llaves nuevas');
 const sv = { entries: [{ date: C.iso(new Date()), amount: 500, account: 'personal' }], goals: [], weeklyWork: 250 };
 eq(C.balance(sv), 500, 'saldo');
 eq(C.weeklyPace(sv) > 0, true, 'ritmo semanal');
+// Conexión por QR
+const cur = C.normalize({ subscriptions: [{ id: 'X', name: 'Vieja', business: true }], studio: { jobs: [{ id: 'J', client: 'Ana', total: 100, stage: 'ready', style: 'Línea fina', materials: 20 }] } });
+const env = { format: 'cuota-sync-1', device: 'iPhone', data: { subscriptions: [{ id: 'X', name: 'Netflix', amount: 299 }, { id: 'Y', name: 'Luz', amount: 400 }], settings: { homeCurrency: 'MXN' }, studio: { jobs: [{ id: 'J', client: 'Ana', total: 120 }, { id: 'K', client: 'Beto', total: 300 }] } } };
+const res = C.mergeSync(cur, env);
+eq([res.subs, res.added, res.updated], [2, 1, 1], 'resumen de lo recibido');
+eq(cur.subscriptions[0].business, true, 'conserva gasto del estudio');
+eq([cur.studio.jobs[0].total, cur.studio.jobs[0].stage, cur.studio.jobs[0].style], [120, 'ready', 'Línea fina'], 'conserva etapa y estilo de la PC');
+eq(cur.pc.clients.length, 2, 'crea cliente del pedido nuevo');
 if (fails) { console.log(`${fails} pruebas fallaron`); process.exit(1); }
 console.log('Todas las pruebas pasaron');

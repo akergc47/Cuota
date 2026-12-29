@@ -226,6 +226,36 @@ export async function importBackup() {
     toast('Respaldo importado');
   }, 'Importar');
 }
+// Conexión con el iPhone por código QR (misma red Wi-Fi).
+let linkUnlisten = [];
+export async function linkPhone(ip) {
+  if (!tauri) { toast('La conexión por QR funciona en la app de Windows'); return; }
+  let info;
+  try { info = await invoke('start_link', { ip: ip || null }); } catch (e) { modal(`<h2>No se pudo abrir la conexión</h2><p style="margin:0">${esc(String(e))}</p><p class="s">Revisa que la PC esté conectada al Wi-Fi o por cable.</p><div class="foot"><button class="btn" data-act="close">Cerrar</button></div>`); return; }
+  const stop = () => { invoke('stop_link').catch(() => {}); linkUnlisten.forEach(u => u()); linkUnlisten = []; };
+  const m = modal(`<h2>Conectar con tu iPhone</h2>
+    <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:center">
+      <div style="background:#fff;border-radius:16px;padding:10px;flex:none" role="img" aria-label="Código QR para conectar el iPhone">${info.qr_svg.replace(/<\?xml[^>]*>/, '').replace('<svg', '<svg style="width:230px;height:230px;display:block"')}</div>
+      <div class="stack grow" style="min-width:220px;gap:8px">
+        <p style="margin:0"><b>1.</b> Conecta el iPhone y la PC a la misma red Wi-Fi.</p>
+        <p style="margin:0"><b>2.</b> En Cuota del iPhone abre <b>Configuración › Conectar con PC</b> y escanea este código. También puedes escanearlo con la cámara.</p>
+        <p style="margin:0"><b>3.</b> Toca <b>Enviar a la PC</b>. Llegan tus gastos, pagos y los dibujos y tatuajes pendientes.</p>
+        <p class="s" id="link-status">Esperando al iPhone… El código sirve una vez y dura 15 minutos.</p>
+        <p class="s">Si Windows pregunta por el Firewall, permite el acceso en redes privadas.</p>
+        <p class="s">Dirección de la PC: ${esc(info.ip)}:${info.port}${info.others.length ? ` · <button class="link" data-act="link-other" data-v="${esc(info.others[0])}">Probar con ${esc(info.others[0])}</button>` : ''}</p>
+      </div></div>
+    <div class="foot"><button class="btn ghost" data-act="close">Cerrar</button></div>`, { wide: true, onClose: stop });
+  m.querySelector('[data-act=link-other]')?.addEventListener('click', e => { e.stopPropagation(); stop(); linkPhone(e.target.dataset.v); });
+  const ev = window.__TAURI__?.event;
+  if (!ev) return;
+  linkUnlisten.push(await ev.listen('pc-link-data', e => {
+    let env; try { env = JSON.parse(e.payload); } catch { toast('Los datos llegaron dañados'); return; }
+    const r = C.mergeSync(S.data, env);
+    stop(); closeModal(); commit();
+    modal(`<h2>Listo, llegó la información del iPhone</h2><div class="grid g3">${stat('Gastos', r.subs, 'con sus pagos y uso')}${stat('Pedidos nuevos', r.added, 'dibujos y tatuajes')}${stat('Pedidos actualizados', r.updated, '')}</div><p class="s">Revisa Gastos para tus cobros y ahorro posible, el Calendario para las fechas y Pedidos para lo pendiente.</p><div class="foot"><button class="btn ghost" data-act="close">Cerrar</button><button class="btn" data-act="go-close" data-v="calendario">Ver calendario</button></div>`);
+  }));
+  linkUnlisten.push(await ev.listen('pc-link-closed', () => { const s = document.getElementById('link-status'); if (s) s.textContent = 'El código ya no está activo. Cierra y vuelve a abrir para generar otro.'; }));
+}
 export function exportBackup() {
   saveFile(`cuota-${C.dayKey(new Date())}.json`, JSON.stringify(S.data, null, 2));
 }
@@ -317,6 +347,7 @@ document.addEventListener('click', e => {
   if (act === 'modal-bg') { if (e.target === el) { closeModal(); modalClose?.(); } return; }
   if (act === 'close') { closeModal(); modalClose?.(); return; }
   if (act === 'go') { go(el.dataset.v); return; }
+  if (act === 'go-close') { closeModal(); go(el.dataset.v); return; }
   if (act === 'ui') { S.ui[el.dataset.k] = el.dataset.v; render(); return; }
   const fn = ACTIONS[act];
   if (fn) { e.preventDefault(); fn(el, e); }

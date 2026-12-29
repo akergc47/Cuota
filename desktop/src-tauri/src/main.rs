@@ -2,6 +2,8 @@
 // abre archivos y enlaces y manda los avisos de Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod link;
+
 use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
@@ -165,6 +167,7 @@ fn app_version(app: AppHandle) -> String {
 
 fn main() {
     tauri::Builder::default()
+        .manage(link::LinkState::default())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -181,7 +184,9 @@ fn main() {
             notify,
             set_autostart,
             get_autostart,
-            app_version
+            app_version,
+            link::start_link,
+            link::stop_link
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar Cuota");
