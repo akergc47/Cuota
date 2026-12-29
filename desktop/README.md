@@ -6,6 +6,7 @@ La versión de escritorio de Cuota para Windows 10 y 11. Está hecha con **Tauri
 
 - **Personal:** Gastos con seguimiento de pagos semanal, mensual y anual; Presupuestos; Calendario unificado; Estadísticas; Ahorro.
 - **Estudio:** Pedidos y citas con cotizador; Clientes con seguimiento de pedidos; Cobros; Consumibles con búsqueda y fechas de restock; Costos y ganancias; Tutoriales para practicar dibujo y tatuaje.
+- **Sincronización con el iPhone:** se vincula una vez con un código QR. Después, cada gasto, pago, dibujo o tatuaje que agregas, cambias o borras en uno aparece solo en el otro, mientras los dos estén en el mismo Wi-Fi y Cuota esté abierta en la PC. Si se cambia lo mismo en los dos, se queda el cambio más reciente. Detalles en `ui/js/sync.js`.
 - **Configuración:** importar y exportar el respaldo del iPhone en el mismo formato, CSV para Excel, avisos de Windows e inicio con Windows.
 
 ## Datos

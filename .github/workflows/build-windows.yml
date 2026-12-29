@@ -23,7 +23,9 @@ jobs:
           node-version: 22
 
       - name: Probar los cálculos
-        run: node desktop/tests/core.test.mjs
+        run: |
+          node desktop/tests/core.test.mjs
+          node desktop/tests/sync.test.mjs
 
       - name: Instalar Rust
         uses: dtolnay/rust-toolchain@stable

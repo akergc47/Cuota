@@ -1,6 +1,6 @@
 // Pantallas personales: Gastos, Presupuestos, Calendario, Estadísticas, Ahorro y Configuración.
 import * as C from './core.js';
-import { S, pl, esc, money, money0, fDate, fTime, fRel, MESES, DIAS, cap, mesCorto, bar, stat, seg, chips, PLUS, head, empty, toast, commit, save, render, go, modal, closeModal, form, confirmBox, openUrl, saveFile, importBackup, exportBackup, linkPhone, refreshRates, checkUpdates, call, isApp, BG_LIST } from './app.js';
+import { S, pl, esc, money, money0, fDate, fTime, fRel, MESES, DIAS, cap, mesCorto, bar, stat, seg, chips, PLUS, head, empty, toast, commit, save, render, go, modal, closeModal, form, confirmBox, openUrl, saveFile, importBackup, exportBackup, linkPhone, unpairPhone, pairedPhones, refreshRates, checkUpdates, call, isApp, BG_LIST } from './app.js';
 import { openJob, newJobForm, openConsumable, purchaseForm } from './v_studio.js';
 
 const L = () => new C.Ledger(S.data);
@@ -395,6 +395,15 @@ function goalForm(g) {
 // ================= CONFIGURACIÓN =================
 const sw = (path, on, label) => `<button class="switch" role="switch" aria-checked="${!!on}" aria-label="${label}" data-act="toggle" data-path="${path}"></button>`;
 const crow = (t, s, ctrl) => `<div class="line" style="padding:12px 0"><div class="grow"><div class="b" style="font-size:13px">${t}</div><p class="s">${s}</p></div>${ctrl}</div>`;
+function syncRows() {
+  const phones = pairedPhones();
+  const when = p => p.lastSync ? `Última sincronización: ${fDate(p.lastSync)}, ${fTime(p.lastSync)}` : 'Aún no se sincroniza: abre Cuota en el iPhone con el mismo Wi-Fi';
+  const rows = phones.map(p => crow(`Sincroniza con ${esc(p.name || 'iPhone')}`, when(p), `<button class="btn sm ghost" data-act="unpair" data-id="${esc(p.id)}">Quitar</button>`)).join('');
+  const help = phones.length
+    ? 'Gastos, pagos, dibujos y tatuajes se pasan solos cuando cambian, si los dos están en el mismo Wi-Fi y Cuota está abierta en la PC.'
+    : 'Vincula una vez y cada gasto o pedido que agregues o cambies en uno aparece solo en el otro (mismo Wi-Fi).';
+  return crow(phones.length ? 'Sincronizar con iPhone' : 'Vincular tu iPhone', help, `<button class="btn sm" data-act="link-pc">${phones.length ? 'Vincular otro' : 'Mostrar código'}</button>`) + rows;
+}
 function vConfig() {
   const d = D(), st = d.settings;
   const accents = ['#7C5CFF', '#0A84FF', '#30D158', '#FF9F0A', '#FF375F', '#BF5AF2', '#64D2FF', '#FFD60A', '#AC8E68'];
@@ -405,7 +414,7 @@ function vConfig() {
       <p class="k" style="margin:16px 0 8px">Fondo</p><div class="chips">${bgs.map(([k, l]) => `<button class="chip${(st.background || 'system') === k ? ' on' : ''}" data-act="set" data-path="settings.background" data-v="${k}"><span class="dot" style="background:linear-gradient(180deg,${(BG_LIST[k] || ['#1A1A20', '#0E0E12']).slice(0, 2).join(',')})"></span>${l}</button>`).join('')}</div>
       ${crow('Ocultar montos', 'Modo privado en toda la app', sw('settings.hideAmounts', st.hideAmounts, 'Ocultar montos'))}${crow('Mostrar centavos', 'Montos con dos decimales', sw('settings.showCents', st.showCents !== false, 'Mostrar centavos'))}${crow('Mostrar canceladas', 'En la lista de Gastos', sw('settings.showCancelled', st.showCancelled !== false, 'Mostrar canceladas'))}</section>
     <section class="p" style="flex:1 1 360px"><h2 class="h">Datos y respaldo</h2>
-      ${crow('Conectar con iPhone', D().pc.lastSync ? `Última vez: ${fDate(D().pc.lastSync.at)}, ${D().pc.lastSync.subs} gastos y ${D().pc.lastSync.jobs} pedidos` : 'Escanea un código QR desde Cuota del iPhone para traer tus gastos y pedidos', '<button class="btn sm" data-act="link-pc">Mostrar código</button>')}
+      ${syncRows()}
       ${crow('Importar respaldo del iPhone', 'Archivo .json de Cuota: gastos, estudio y ahorro pasan tal cual', '<button class="btn sm ghost" data-act="import-file">Importar</button>')}
       ${crow('Exportar para el iPhone', 'El mismo formato; tu iPhone lo abre sin perder nada', '<button class="btn sm ghost" data-act="export">Exportar</button>')}
       ${crow('Exportar a Excel', 'Gastos, pagos, pedidos y consumibles en CSV', `<select aria-label="Qué exportar" data-act-change="csv" style="width:auto"><option value="">Elegir…</option><option value="subs">Gastos</option><option value="pays">Pagos</option><option value="jobs">Pedidos</option><option value="supplies">Consumibles</option></select>`)}
@@ -457,9 +466,10 @@ export const personalActions = {
     save(); subDetail(s.id); render();
   },
   'open-url': el => openUrl(el.dataset.url),
-  import: () => modal(`<h2>Traer datos del iPhone</h2><div class="stack"><button class="btn" data-act="link-pc">Con código QR (misma red Wi-Fi)</button><p class="s">El iPhone escanea el código y manda tus gastos, pagos y pedidos pendientes.</p><button class="btn ghost" data-act="import-file">Desde un archivo de respaldo (.json)</button><p class="s">Reemplaza gastos, estudio y ahorro con los del respaldo.</p></div><div class="foot"><button class="btn ghost" data-act="close">Cancelar</button></div>`),
+  import: () => modal(`<h2>Traer datos del iPhone</h2><div class="stack"><button class="btn" data-act="link-pc">Vincular con código QR (misma red Wi-Fi)</button><p class="s">El iPhone escanea el código una vez y desde ahí tus gastos, pagos y pedidos se sincronizan solos.</p><button class="btn ghost" data-act="import-file">Desde un archivo de respaldo (.json)</button><p class="s">Reemplaza gastos, estudio y ahorro con los del respaldo.</p></div><div class="foot"><button class="btn ghost" data-act="close">Cancelar</button></div>`),
   'import-file': () => { closeModal(); importBackup(); },
   'link-pc': () => { closeModal(); linkPhone(); },
+  unpair: el => confirmBox('Ese iPhone dejará de sincronizarse con esta PC. Tus datos se quedan como están en los dos.', () => unpairPhone(el.dataset.id), 'Quitar'),
   export: () => exportBackup(),
   budget: el => budgetForm(D().pc.budgets.find(b => b.id === el.dataset.id)),
   'budget-new': () => budgetForm(null),

@@ -185,8 +185,10 @@ fn main() {
             set_autostart,
             get_autostart,
             app_version,
-            link::start_link,
-            link::stop_link
+            link::sync_start,
+            link::sync_reply,
+            link::link_qr,
+            link::link_qr_stop
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar Cuota");

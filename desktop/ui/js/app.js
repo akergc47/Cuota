@@ -1,5 +1,6 @@
 // Cuota para PC · arranque, guardado, ventanas emergentes y avisos.
 import * as C from './core.js';
+import * as Y from './sync.js';
 import { VIEWS, NAV } from './views.js';
 
 const tauri = window.__TAURI__?.core;
@@ -69,6 +70,7 @@ export function save() {
   saveTimer = setTimeout(flush, 350);
 }
 async function flush() {
+  Y.refresh(S.data, new Date());   // fecha los gastos y pedidos que cambiaron, para el iPhone
   const json = JSON.stringify(S.data);
   if (tauri) {
     try { await invoke('save_data', { json }); } catch (e) { toast('No se pudo guardar: ' + e); }
@@ -226,35 +228,73 @@ export async function importBackup() {
     toast('Respaldo importado');
   }, 'Importar');
 }
-// Conexión con el iPhone por código QR (misma red Wi-Fi).
-let linkUnlisten = [];
+// ---------- Sincronización con el iPhone (misma red Wi-Fi) ----------
+// La PC queda escuchando mientras Cuota está abierta. El iPhone vinculado pregunta cada
+// pocos segundos y, cuando algo cambió en cualquiera de los dos, se intercambian los cambios.
+export const LINK = { info: null, error: '', onPaired: null };
+const DEVICE_LABEL = d => d.name || 'iPhone';
+
+async function startSync() {
+  if (!tauri) return;
+  const st = Y.state(S.data);
+  try { LINK.info = await invoke('sync_start', { pcId: st.id }); LINK.error = ''; }
+  catch (e) { LINK.error = String(e); }
+  const ev = window.__TAURI__?.event;
+  if (!ev) return;
+  await ev.listen('pc-sync-request', async e => {
+    const req = e.payload || {};
+    let r;
+    try { r = Y.handle(S.data, req, { pcName: LINK.info?.name || 'PC', now: new Date() }); }
+    catch (err) { r = { status: 500, body: { ok: false, message: 'La PC no pudo leer los cambios: ' + err } }; }
+    try { await invoke('sync_reply', { id: req.id, status: r.status, body: JSON.stringify(r.body) }); } catch {}
+    if (req.kind === 'pair' && r.status === 200) { save(); LINK.onPaired?.(r.paired); return; }
+    if (req.kind === 'sync' && r.status === 200) {
+      save();
+      const n = r.changes.subs + r.changes.jobs + r.changes.other;
+      if (n) {
+        const parts = [];
+        if (r.changes.subs) parts.push(pl(r.changes.subs, 'gasto', 'gastos'));
+        if (r.changes.jobs) parts.push(pl(r.changes.jobs, 'pedido', 'pedidos'));
+        if (r.changes.other && !parts.length) parts.push('precios del estudio');
+        toast(`Llegaron cambios del iPhone: ${parts.join(' y ')}`);
+        if (!document.querySelector('.modal')) render();
+      } else if (S.route === 'configuracion' && !document.querySelector('.modal')) render();
+    }
+  });
+}
+
+export function unpairPhone(id) {
+  const st = Y.state(S.data);
+  st.devices = st.devices.filter(d => d.id !== id);
+  commit();
+  toast('Ese iPhone ya no se sincroniza con esta PC');
+}
+export const pairedPhones = () => Y.state(S.data).devices;
+
 export async function linkPhone(ip) {
-  if (!tauri) { toast('La conexión por QR funciona en la app de Windows'); return; }
+  if (!tauri) { toast('La sincronización con el iPhone funciona en la app de Windows'); return; }
   let info;
-  try { info = await invoke('start_link', { ip: ip || null }); } catch (e) { modal(`<h2>No se pudo abrir la conexión</h2><p style="margin:0">${esc(String(e))}</p><p class="s">Revisa que la PC esté conectada al Wi-Fi o por cable.</p><div class="foot"><button class="btn" data-act="close">Cerrar</button></div>`); return; }
-  const stop = () => { invoke('stop_link').catch(() => {}); linkUnlisten.forEach(u => u()); linkUnlisten = []; };
-  const m = modal(`<h2>Conectar con tu iPhone</h2>
+  try { info = await invoke('link_qr', { ip: ip || null }); } catch (e) { modal(`<h2>No se pudo abrir la conexión</h2><p style="margin:0">${esc(String(e))}</p><p class="s">Revisa que la PC esté conectada al Wi-Fi o por cable.</p><div class="foot"><button class="btn" data-act="close">Cerrar</button></div>`); return; }
+  const stop = () => { invoke('link_qr_stop').catch(() => {}); LINK.onPaired = null; };
+  const m = modal(`<h2>Vincular tu iPhone</h2>
     <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:center">
-      <div style="background:#fff;border-radius:16px;padding:10px;flex:none" role="img" aria-label="Código QR para conectar el iPhone">${info.qr_svg.replace(/<\?xml[^>]*>/, '').replace('<svg', '<svg style="width:230px;height:230px;display:block"')}</div>
+      <div style="background:#fff;border-radius:16px;padding:10px;flex:none" role="img" aria-label="Código QR para vincular el iPhone">${info.qr_svg.replace(/<\?xml[^>]*>/, '').replace('<svg', '<svg style="width:230px;height:230px;display:block"')}</div>
       <div class="stack grow" style="min-width:220px;gap:8px">
         <p style="margin:0"><b>1.</b> Conecta el iPhone y la PC a la misma red Wi-Fi.</p>
-        <p style="margin:0"><b>2.</b> En Cuota del iPhone abre <b>Configuración › Conectar con PC</b> y escanea este código. También puedes escanearlo con la cámara.</p>
-        <p style="margin:0"><b>3.</b> Toca <b>Enviar a la PC</b>. Llegan tus gastos, pagos y los dibujos y tatuajes pendientes.</p>
+        <p style="margin:0"><b>2.</b> En Cuota del iPhone abre <b>Configuración › Sincronizar con PC</b> y escanea este código. También puedes escanearlo con la cámara.</p>
+        <p style="margin:0"><b>3.</b> Toca <b>Vincular con esta PC</b>. Solo se hace una vez: después, cada gasto o pedido que agregues o cambies en uno aparece solo en el otro.</p>
         <p class="s" id="link-status">Esperando al iPhone… El código sirve una vez y dura 15 minutos.</p>
         <p class="s">Si Windows pregunta por el Firewall, permite el acceso en redes privadas.</p>
         <p class="s">Dirección de la PC: ${esc(info.ip)}:${info.port}${info.others.length ? ` · <button class="link" data-act="link-other" data-v="${esc(info.others[0])}">Probar con ${esc(info.others[0])}</button>` : ''}</p>
       </div></div>
     <div class="foot"><button class="btn ghost" data-act="close">Cerrar</button></div>`, { wide: true, onClose: stop });
   m.querySelector('[data-act=link-other]')?.addEventListener('click', e => { e.stopPropagation(); stop(); linkPhone(e.target.dataset.v); });
-  const ev = window.__TAURI__?.event;
-  if (!ev) return;
-  linkUnlisten.push(await ev.listen('pc-link-data', e => {
-    let env; try { env = JSON.parse(e.payload); } catch { toast('Los datos llegaron dañados'); return; }
-    const r = C.mergeSync(S.data, env);
-    stop(); closeModal(); commit();
-    modal(`<h2>Listo, llegó la información del iPhone</h2><div class="grid g3">${stat('Gastos', r.subs, 'con sus pagos y uso')}${stat('Pedidos nuevos', r.added, 'dibujos y tatuajes')}${stat('Pedidos actualizados', r.updated, '')}</div><p class="s">Revisa Gastos para tus cobros y ahorro posible, el Calendario para las fechas y Pedidos para lo pendiente.</p><div class="foot"><button class="btn ghost" data-act="close">Cerrar</button><button class="btn" data-act="go-close" data-v="calendario">Ver calendario</button></div>`);
-  }));
-  linkUnlisten.push(await ev.listen('pc-link-closed', () => { const s = document.getElementById('link-status'); if (s) s.textContent = 'El código ya no está activo. Cierra y vuelve a abrir para generar otro.'; }));
+  LINK.onPaired = dev => {
+    LINK.onPaired = null;
+    closeModal();
+    modal(`<h2>Listo, ${esc(DEVICE_LABEL(dev))} quedó vinculado</h2><p style="margin:0">Desde ahora tus gastos, pagos, dibujos y tatuajes se pasan solos entre el iPhone y la PC cada vez que cambias algo, mientras los dos estén en el mismo Wi-Fi y Cuota esté abierta aquí.</p><p class="s">Si cambias lo mismo en los dos, se queda el cambio más reciente. El ahorro y la configuración se quedan en cada equipo.</p><div class="foot"><button class="btn" data-act="close">Entendido</button></div>`);
+    render();
+  };
 }
 export function exportBackup() {
   saveFile(`cuota-${C.dayKey(new Date())}.json`, JSON.stringify(S.data, null, 2));
@@ -366,7 +406,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.q
 
 (async () => {
   await load();
+  Y.refresh(S.data, new Date());
   render();
+  startSync();
   refreshRates();
   checkAlerts();
   setInterval(checkAlerts, 30 * 60_000);
