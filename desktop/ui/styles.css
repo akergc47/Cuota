@@ -124,3 +124,7 @@ svg text { font-family: inherit; }
 @media (max-width: 860px) { #app { flex-direction: column; } #side { position: static; width: 100%; flex: none; max-height: none; } }
 .addcard svg { width: 28px; height: 28px; }
 .t tbody th { color: var(--text); font-size: 13px; }
+
+/* Novedades */
+.news { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.45; }
+.news li::marker { color: var(--accent); }

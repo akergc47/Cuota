@@ -41,6 +41,7 @@ jobs:
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
           (Get-Content desktop/src-tauri/tauri.conf.json) -replace '"version": "1.0.0"', "`"version`": `"$v`"" | Set-Content desktop/src-tauri/tauri.conf.json
           (Get-Content desktop/src-tauri/Cargo.toml) -replace '^version = "1.0.0"', "version = `"$v`"" | Set-Content desktop/src-tauri/Cargo.toml
+          (Get-Content desktop/ui/js/novedades.js) -replace "version: '__VERSION__'", "version: '$v'" | Set-Content desktop/ui/js/novedades.js
 
       - name: Compilar
         working-directory: desktop
@@ -53,7 +54,14 @@ jobs:
           Copy-Item desktop/src-tauri/target/release/cuota.exe "dist/Cuota-PC-portable-$env:VERSION.exe"
           $setup = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
           Copy-Item $setup.FullName "dist/Cuota-PC-instalador-$env:VERSION.exe"
-          Get-ChildItem dist | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+
+      # Archivos para que la app se actualice sola, probados aquí mismo en Windows.
+      - name: Preparar y probar la actualización automática
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node desktop/tools/preparar-actualizacion.mjs ${{ env.VERSION }} desktop/src-tauri/target/release/cuota.exe dist ${{ github.repository }}
+          Get-ChildItem dist | ForEach-Object { "{0}  {1:N2} MB" -f $_.Name, ($_.Length / 1MB) }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -71,9 +79,5 @@ jobs:
           name: Cuota para PC ${{ env.VERSION }}
           prerelease: true
           make_latest: false
-          body: |
-            Cuota para Windows 10 y 11.
-            - **Instalador:** Cuota-PC-instalador-${{ env.VERSION }}.exe (se instala solo para tu usuario, sin permisos de administrador).
-            - **Portable:** Cuota-PC-portable-${{ env.VERSION }}.exe (no se instala; guarda tus datos en la carpeta CuotaDatos junto al archivo).
-            Windows puede mostrar «Windows protegió tu PC» porque la app no está firmada: elige «Más información» y luego «Ejecutar de todas formas».
+          body_path: release-body.md
           files: dist/*
