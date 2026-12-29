@@ -247,7 +247,16 @@ fn agent() -> ureq::Agent {
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(60))
         .user_agent(&format!("Cuota-PC/{VERSION}"))
+        .try_proxy_from_env(true)
         .build()
+}
+
+fn net_error(e: ureq::Error) -> String {
+    match e {
+        ureq::Error::Status(403 | 429, _) => "GitHub está limitando las consultas por ahora. Intenta de nuevo en un rato.".into(),
+        ureq::Error::Status(code, _) => format!("GitHub respondió con el código {code}."),
+        ureq::Error::Transport(t) => format!("Sin conexión con GitHub ({t})."),
+    }
 }
 
 fn get_json(url: &str) -> Result<serde_json::Value, String> {
@@ -255,14 +264,14 @@ fn get_json(url: &str) -> Result<serde_json::Value, String> {
         .get(url)
         .set("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| format!("No se pudo revisar GitHub: {e}"))?
+        .map_err(net_error)?
         .into_string()
         .map_err(|e| e.to_string())
         .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
 }
 
 pub fn download(url: &str, expected: u64, mut progress: impl FnMut(u64, u64)) -> Result<Vec<u8>, String> {
-    let res = agent().get(url).call().map_err(|e| format!("No se pudo descargar: {e}"))?;
+    let res = agent().get(url).call().map_err(net_error)?;
     let total = res.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(expected);
     let mut reader = res.into_reader().take(256 * 1024 * 1024);
     let mut out = Vec::with_capacity(total as usize);
@@ -373,6 +382,7 @@ pub fn relaunch(exe: &Path, extra: &[String]) -> Result<(), String> {
 ///   --cuota-comprimir EXE SALIDA             comprime la app completa
 ///   --cuota-version ARCHIVO                  escribe la versión y sale
 ///   --cuota-prueba MANIFIESTO CARPETA LOG    instala desde archivos locales y reabre
+///   --cuota-buscar LOG                       revisa GitHub y baja la versión publicada (sin instalar)
 pub fn cli(args: &[String]) -> Option<i32> {
     let a = |i: usize| args.get(i).cloned().unwrap_or_default();
     let log = |path: &str, text: &str| {
@@ -412,6 +422,25 @@ pub fn cli(args: &[String]) -> Option<i32> {
             let removed = cleanup(&exe, Duration::from_secs(20));
             log(&a(3), &format!("reabierta version {VERSION}, archivos borrados {removed}"));
             Some(0)
+        }
+        Some("--cuota-buscar") => {
+            let r = (|| -> Result<(), String> {
+                let rel = newest_release()?.ok_or("no hay versiones de PC")?;
+                let murl = asset_url(&rel, MANIFEST_NAME).ok_or("la versión no trae manifiesto")?;
+                let m: Manifest = serde_json::from_value(get_json(&murl)?).map_err(|e| e.to_string())?;
+                let url = asset_url(&rel, &m.full.name).ok_or("falta la app completa")?;
+                let data = download(&url, m.full.size, |_, _| {})?;
+                let exe = decompress_full(&data)?;
+                if sha256_hex(&exe) != m.exe_sha256 {
+                    return Err("la app descargada no coincide".into());
+                }
+                log(&a(2), &format!("GitHub respondió: {} ({} parches), descarga de {} bytes verificada", m.version, m.patches.len(), data.len()));
+                Ok(())
+            })();
+            if let Err(e) = &r {
+                log(&a(2), &format!("error: {e}"));
+            }
+            Some(if r.is_ok() { 0 } else { 2 })
         }
         Some("--cuota-prueba") => {
             let (mpath, dir, logp) = (a(2), PathBuf::from(a(3)), a(4));

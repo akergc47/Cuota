@@ -8,6 +8,13 @@ export const NOVEDADES = [
   {
     version: '__VERSION__',
     cambios: [
+      'Primera actualización que llega dentro de la app: solo se descargaron los cambios desde la 1.0.3.',
+      'La compilación ahora prueba en Windows la descarga desde GitHub y la actualización con parche antes de publicar.',
+    ],
+  },
+  {
+    version: '1.0.3',
+    cambios: [
       'Cuota se actualiza sola: busca versiones nuevas, descarga solo lo que cambió, se instala encima, se cierra y vuelve a abrir ya actualizada.',
       'Al abrir después de actualizar verás lo nuevo, y en Configuración › Novedades puedes volver a leerlo.',
       'Después de actualizar se borra la versión anterior y lo que haya sobrado de la descarga.',

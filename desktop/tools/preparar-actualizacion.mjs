@@ -103,6 +103,11 @@ if (process.platform === 'win32' || process.env.CUOTA_PROBAR) {
   const prev = previous.find(p => p.auto);
   if (prev) await tryUpdate('parche', prev.oldPath, `Cuota-PC-portable-${prev.from}.exe`, ': parche ');
   else console.log('Ninguna versión anterior trae actualización automática; se omite la prueba con parche.');
+  // Conexión real con GitHub desde Windows (no detiene la compilación: GitHub limita
+  // las consultas sin cuenta y los servidores de compilación las comparten).
+  const glog = path.join(work, 'buscar.log');
+  spawnSync(exe, ['--cuota-buscar', glog], { timeout: 120_000 });
+  console.log('--- Prueba de descarga desde GitHub ---\n' + (fs.existsSync(glog) ? fs.readFileSync(glog, 'utf8').trim() : '(sin registro)'));
 }
 
 const mb = n => `${(n / 1048576).toFixed(1)} MB`;
