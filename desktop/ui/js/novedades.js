@@ -8,6 +8,14 @@ export const NOVEDADES = [
   {
     version: '__VERSION__',
     cambios: [
+      'Sincronización con el iPhone: vincúlalo una vez con el código QR y cada gasto, pago, dibujo o tatuaje que agregues, cambies o borres en uno aparece solo en el otro.',
+      'Funciona mientras Cuota está abierta en la PC y los dos están en el mismo Wi-Fi. Si cambias lo mismo en los dos, se queda el cambio más reciente.',
+      'Necesitas Cuota 1.1.23 o más nueva en el iPhone.',
+    ],
+  },
+  {
+    version: '1.0.4',
+    cambios: [
       'Primera actualización que llega dentro de la app: solo se descargaron los cambios desde la 1.0.3.',
       'La compilación ahora prueba en Windows la descarga desde GitHub y la actualización con parche antes de publicar.',
     ],
