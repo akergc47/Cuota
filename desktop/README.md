@@ -1,0 +1,23 @@
+# Cuota para PC
+
+La versión de escritorio de Cuota para Windows 10 y 11. Está hecha con **Tauri 2**: el núcleo en **Rust** guarda los datos, hace respaldos, abre archivos y enlaces y manda los avisos de Windows, y la interfaz es HTML, CSS y JavaScript sin dependencias. Por eso el instalador pesa unos pocos MB.
+
+## Qué trae
+
+- **Personal:** Gastos con seguimiento de pagos semanal, mensual y anual; Presupuestos; Calendario unificado; Estadísticas; Ahorro.
+- **Estudio:** Pedidos y citas con cotizador; Clientes con seguimiento de pedidos; Cobros; Consumibles con búsqueda y fechas de restock; Costos y ganancias; Tutoriales para practicar dibujo y tatuaje.
+- **Configuración:** importar y exportar el respaldo del iPhone en el mismo formato, CSV para Excel, avisos de Windows e inicio con Windows.
+
+## Datos
+
+- Instalada: `%APPDATA%\com.akergc47.cuota\cuota-data.json`, con una copia diaria en `Respaldos` (se guardan 10).
+- Portable: en la carpeta `CuotaDatos` junto al .exe.
+- El archivo usa el mismo formato que la app de iPhone. Lo que solo existe en la PC (clientes, consumibles, ventas, presupuestos, tutoriales, etapa y estilo de cada pedido) va en la llave `pc`, que el iPhone ignora.
+
+## Compilar
+
+GitHub Actions compila en cada push a la rama `pc` (`.github/workflows/build-windows.yml`) y publica una versión de prueba `pc-vX` que nunca se marca como la más reciente, para no afectar la fuente de SideStore y AltStore.
+
+En una PC con Rust y Node: `cd desktop && npx @tauri-apps/cli@2 build`.
+
+Pruebas de la lógica: `node desktop/tests/core.test.mjs`.

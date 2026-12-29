@@ -1,0 +1,344 @@
+// Cuota para PC · arranque, guardado, ventanas emergentes y avisos.
+import * as C from './core.js';
+import { VIEWS, NAV } from './views.js';
+
+const tauri = window.__TAURI__?.core;
+const invoke = (cmd, args) => tauri ? tauri.invoke(cmd, args) : Promise.reject(new Error('sin Tauri'));
+
+export const S = {
+  data: C.emptyData(),
+  route: 'gastos',
+  ui: {},            // estado de cada pantalla (filtros, selección, mes del calendario…)
+  version: '1.0.0',
+};
+
+// ---------- Utilidades de interfaz ----------
+export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export function money(v, cur) {
+  const st = S.data.settings;
+  if (st.hideAmounts) return '$ •••';
+  cur = cur || st.homeCurrency || 'MXN';
+  try {
+    return new Intl.NumberFormat('es-MX', { style: 'currency', currency: cur, minimumFractionDigits: st.showCents ? 2 : 0, maximumFractionDigits: st.showCents ? 2 : 0 }).format(v || 0);
+  } catch { return `$${(v || 0).toFixed(2)}`; }
+}
+export const money0 = v => S.data.settings.hideAmounts ? '$ •••' : new Intl.NumberFormat('es-MX', { style: 'currency', currency: S.data.settings.homeCurrency || 'MXN', maximumFractionDigits: 0 }).format(v || 0);
+const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+export function fDate(d) {
+  d = C.parse(d); if (!d) return '';
+  const now = new Date();
+  return `${d.getDate()} ${MES[d.getMonth()]}${d.getFullYear() !== now.getFullYear() && Math.abs(d - now) > 300 * 86400000 ? ' ' + d.getFullYear() : ''}`;
+}
+export function fTime(d) { d = C.parse(d); return d ? d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : ''; }
+export function fRel(d) {
+  const n = C.daysUntil(C.parse(d));
+  if (n === 0) return 'Hoy'; if (n === 1) return 'Mañana'; if (n === -1) return 'Ayer';
+  return n > 1 ? `En ${n} días` : `Hace ${-n} días`;
+}
+export const mesCorto = i => MES[i];
+export const pl = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+export const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+export function bar(pct, color) { return `<div class="bar"><div style="width:${Math.max(0, Math.min(100, pct))}%;${color ? `background:${color}` : ''}"></div></div>`; }
+export function stat(label, value, sub = '', hero = false, color = '') {
+  return `<div class="p stat${hero ? ' hero' : ''}"><p class="k">${label}</p><p class="v">${value}</p><p class="s"${color && !hero ? ` style="color:${color}"` : ''}>${sub}</p></div>`;
+}
+export function seg(name, options, current) {
+  return `<div class="seg" role="group">${options.map(([v, l]) => `<button class="chip${v === current ? ' on' : ''}" data-act="ui" data-k="${name}" data-v="${v}" aria-pressed="${v === current}">${l}</button>`).join('')}</div>`;
+}
+export function chips(name, options, current) {
+  return `<div class="chips">${options.map(([v, l]) => `<button class="chip${v === current ? ' on' : ''}" data-act="ui" data-k="${name}" data-v="${v}" aria-pressed="${v === current}">${l}</button>`).join('')}</div>`;
+}
+export const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+export function head(eyebrow, title, actions = '') {
+  return `<div class="head"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1></div><div class="chips">${actions}</div></div>`;
+}
+export function empty(title, text) { return `<div class="empty"><b>${title}</b>${text}</div>`; }
+
+export function toast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text; t.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
+// ---------- Guardado ----------
+let saveTimer = null;
+export function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flush, 350);
+}
+async function flush() {
+  const json = JSON.stringify(S.data);
+  if (tauri) {
+    try { await invoke('save_data', { json }); } catch (e) { toast('No se pudo guardar: ' + e); }
+  } else localStorage.setItem('cuota-data', json);
+}
+export function commit() { save(); render(); }
+
+async function load() {
+  let raw = '';
+  try { raw = tauri ? await invoke('load_data') : (localStorage.getItem('cuota-data') || ''); } catch (e) { toast('No se pudieron leer tus datos'); }
+  if (raw) {
+    try { S.data = C.normalize(JSON.parse(raw)); } catch { S.data = C.emptyData(); toast('Tus datos no se pudieron leer; se guardó una copia en Respaldos'); }
+  } else S.data = C.emptyData();
+  try { S.version = tauri ? await invoke('app_version') : S.version; } catch {}
+}
+
+// ---------- Pintar ----------
+export function render() {
+  applyTheme();
+  document.getElementById('side').innerHTML = sidebar();
+  const v = VIEWS[S.route] || VIEWS.gastos;
+  const main = document.getElementById('main');
+  const y = window.scrollY;
+  main.innerHTML = v();
+  window.scrollTo(0, y);
+}
+export function go(route) { S.route = route; window.scrollTo(0, 0); render(); document.getElementById('main').focus({ preventScroll: true }); }
+
+function sidebar() {
+  const item = n => `<button class="${S.route === n.id ? 'on' : ''}${n.id === 'configuracion' ? ' cfg' : ''}" data-act="go" data-v="${n.id}" aria-current="${S.route === n.id ? 'page' : 'false'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${n.d}"/></svg><span>${n.label}</span></button>`;
+  return `<div class="brand"><div class="logo">C</div><div><div style="font-weight:800;font-size:17px">Cuota</div><div class="s">Para PC</div></div></div>
+  <div class="group">Personal</div>${NAV.filter(n => n.g === 'p').map(item).join('')}
+  <div class="group">Estudio</div>${NAV.filter(n => n.g === 'e').map(item).join('')}
+  <div class="spacer"></div>${item(NAV.find(n => n.id === 'configuracion'))}`;
+}
+
+const BGS = {
+  system: null, midnight: ['#0B1026', '#1B1F4B', '#2A1B3D'], aurora: ['#0F2027', '#1D5C63', '#3FA796'], sunset: ['#3A1C71', '#D76D77', '#FFAF7B'],
+  ocean: ['#0F2B46', '#1565C0', '#4FC3F7'], forest: ['#0B1F14', '#1E4D2B', '#4C8C4A'], graphite: ['#141414', '#232526', '#414345'],
+  candy: ['#2A1F3D', '#3B2A55', '#4A3A6E'], mesh: ['#5B2A86', '#1B98E0', '#F45B69'],
+};
+export const BG_LIST = BGS;
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = n >> 8 & 255, b = n & 255;
+  r = Math.round(r * f); g = Math.round(g * f); b = Math.round(b * f);
+  return '#' + [r, g, b].map(x => Math.min(255, x).toString(16).padStart(2, '0')).join('');
+}
+function applyTheme() {
+  const st = S.data.settings;
+  const acc = /^#[0-9a-f]{6}$/i.test(st.accentHex || '') ? st.accentHex : '#7C5CFF';
+  document.documentElement.style.setProperty('--accent', acc);
+  document.documentElement.style.setProperty('--accent2', shade(acc, 0.7));
+  const bg = BGS[st.background];
+  if (bg) { document.body.classList.add('bg-gradient'); document.body.style.setProperty('--bgimg', `linear-gradient(180deg, ${bg.map(c => shade(c, .55)).join(', ')})`); }
+  else { document.body.classList.remove('bg-gradient'); }
+}
+
+// ---------- Ventanas emergentes ----------
+let modalClose = null;
+export function closeModal() { document.getElementById('modal-root').innerHTML = ''; modalClose = null; }
+export function modal(html, { wide = false, onClose } = {}) {
+  const root = document.getElementById('modal-root');
+  root.innerHTML = `<div class="modal-bg" data-act="modal-bg"><div class="modal${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div></div>`;
+  modalClose = onClose || null;
+  const first = root.querySelector('input, select, textarea, button');
+  first?.focus();
+  return root.querySelector('.modal');
+}
+
+/// Formulario genérico. fields: [{k, label, type, options, full, help, step, min, show}]
+export function form({ title, fields, values = {}, onSave, saveLabel = 'Guardar', extra = '', wide = false, onDelete, deleteLabel = 'Eliminar', live }) {
+  const vals = { ...values };
+  const field = f => {
+    const v = vals[f.k];
+    const id = `f_${f.k}`;
+    const cls = `f${f.full ? ' full' : ''}`;
+    const help = f.help ? `<span class="s" style="font-weight:500">${f.help}</span>` : '';
+    switch (f.type) {
+      case 'check': return `<label class="chk${f.full ? ' full' : ''}"><input type="checkbox" id="${id}" data-k="${f.k}" ${v ? 'checked' : ''}> ${f.label}</label>`;
+      case 'select': return `<label class="${cls}" for="${id}">${f.label}<select id="${id}" data-k="${f.k}">${f.options.map(([ov, ol]) => `<option value="${esc(ov)}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(ol)}</option>`).join('')}</select>${help}</label>`;
+      case 'textarea': return `<label class="${cls}" for="${id}">${f.label}<textarea id="${id}" data-k="${f.k}" placeholder="${esc(f.placeholder || '')}">${esc(v)}</textarea>${help}</label>`;
+      case 'color': return `<label class="${cls}" for="${id}">${f.label}<input type="color" id="${id}" data-k="${f.k}" value="${esc(v || '#7C5CFF')}">${help}</label>`;
+      case 'html': return `<div class="${f.full ? 'full' : ''}" data-slot="${f.k}">${f.html(vals)}</div>`;
+      default: {
+        const type = f.type === 'money' ? 'number' : (f.type || 'text');
+        const step = f.type === 'money' ? '0.01' : (f.step || 'any');
+        return `<label class="${cls}" for="${id}">${f.label}<input type="${type}" id="${id}" data-k="${f.k}" value="${esc(v ?? '')}" ${type === 'number' ? `step="${step}" min="${f.min ?? ''}"` : ''} placeholder="${esc(f.placeholder || '')}">${help}</label>`;
+      }
+    }
+  };
+  const draw = () => `<h2>${title}</h2><div class="fgrid">${fields.filter(f => !f.show || f.show(vals)).map(field).join('')}</div>${typeof extra === 'function' ? extra(vals) : extra}
+    <div class="foot">${onDelete ? `<button class="btn danger" data-act="form-del" style="margin-right:auto">${deleteLabel}</button>` : ''}<button class="btn ghost" data-act="close">Cancelar</button><button class="btn" data-act="form-ok">${saveLabel}</button></div>`;
+  const m = modal(draw(), { wide });
+  const read = () => {
+    m.querySelectorAll('[data-k]').forEach(el => {
+      const f = fields.find(f => f.k === el.dataset.k); if (!f) return;
+      if (f.type === 'check') vals[f.k] = el.checked;
+      else if (f.type === 'number' || f.type === 'money') vals[f.k] = el.value === '' ? 0 : Number(el.value);
+      else if (f.type === 'int') vals[f.k] = parseInt(el.value) || 0;
+      else vals[f.k] = el.value;
+    });
+  };
+  const redraw = () => { const focused = document.activeElement?.dataset?.k; m.innerHTML = draw(); if (focused) m.querySelector(`[data-k="${focused}"]`)?.focus(); };
+  m.addEventListener('change', () => { read(); live?.(vals); if (fields.some(f => f.show) || live) redraw(); });
+  m.addEventListener('input', e => { if (live && e.target.type !== 'text' && e.target.tagName !== 'TEXTAREA') { read(); live(vals); const pos = e.target.selectionStart; redraw(); } });
+  m.addEventListener('click', e => {
+    const a = e.target.closest('[data-act]')?.dataset.act;
+    if (a === 'form-ok') { read(); if (onSave(vals) !== false) { closeModal(); commit(); } }
+    if (a === 'form-del') { confirmBox(`¿${deleteLabel}? No se puede deshacer.`, () => { onDelete(); commit(); }); }
+    if (a === 'form-slot') { read(); }
+  });
+  m.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); m.querySelector('[data-act=form-ok]').click(); } });
+  return { vals, redraw, m };
+}
+
+export function confirmBox(text, onYes, yes = 'Sí, continuar') {
+  modal(`<h2>¿Seguro?</h2><p style="margin:0">${text}</p><div class="foot"><button class="btn ghost" data-act="close">Cancelar</button><button class="btn danger" data-act="confirm-yes">${yes}</button></div>`);
+  document.querySelector('[data-act=confirm-yes]').onclick = () => { closeModal(); onYes(); };
+}
+
+// ---------- Archivos, enlaces y avisos ----------
+export async function openUrl(url) {
+  if (!/^https?:\/\//i.test(url || '')) { toast('El enlace debe empezar con https://'); return; }
+  if (tauri) { try { await invoke('open_url', { url }); } catch (e) { toast(String(e)); } }
+  else window.open(url, '_blank', 'noopener');
+}
+export async function saveFile(name, content, bom = false) {
+  if (tauri) { try { if (await invoke('save_file', { name, content, bom })) toast('Archivo guardado'); } catch (e) { toast('No se pudo guardar: ' + e); } return; }
+  const blob = new Blob([(bom ? '\ufeff' : '') + content], { type: 'text/plain' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+}
+export async function importBackup() {
+  let raw = null;
+  if (tauri) { try { raw = await invoke('pick_json'); } catch (e) { toast(String(e)); return; } }
+  else raw = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json'; i.onchange = () => i.files[0]?.text().then(res); i.click(); });
+  if (!raw) return;
+  let incoming;
+  try { incoming = JSON.parse(raw); } catch { toast('Ese archivo no es un respaldo de Cuota'); return; }
+  if (!incoming || typeof incoming !== 'object' || !('subscriptions' in incoming || 'studio' in incoming)) { toast('Ese archivo no es un respaldo de Cuota'); return; }
+  const n = (incoming.subscriptions || []).length, j = (incoming.studio?.jobs || []).length;
+  confirmBox(`Se cargarán ${n} gastos y ${j} encargos de ese respaldo y reemplazarán los que tienes en la PC. Clientes, consumibles, ventas y tutoriales de la PC se conservan.`, () => {
+    const cur = S.data;
+    const keepPC = incoming.pc ? incoming.pc : cur.pc;
+    // Los datos que solo usa la PC sobreviven al viaje por el iPhone.
+    const oldJobs = Object.fromEntries(cur.studio.jobs.map(x => [x.id, x]));
+    for (const job of incoming.studio?.jobs || []) {
+      const o = oldJobs[job.id]; if (!o) continue;
+      for (const k of ['stage', 'style', 'materials', 'clientId']) if (job[k] == null && o[k] != null) job[k] = o[k];
+    }
+    const oldSubs = Object.fromEntries(cur.subscriptions.map(x => [x.id, x]));
+    for (const s of incoming.subscriptions || []) if (s.business == null && oldSubs[s.id]?.business) s.business = true;
+    incoming.pc = keepPC;
+    S.data = C.normalize(incoming);
+    commit();
+    toast('Respaldo importado');
+  }, 'Importar');
+}
+export function exportBackup() {
+  saveFile(`cuota-${C.dayKey(new Date())}.json`, JSON.stringify(S.data, null, 2));
+}
+export async function notify(title, body) {
+  if (tauri) { try { await invoke('notify', { title, body }); } catch {} }
+  else if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body });
+}
+export async function call(cmd, args) { return invoke(cmd, args); }
+export const isApp = !!tauri;
+
+// Revisa cada 30 minutos qué toca avisar (cobros, citas, entregas y restocks).
+function checkAlerts() {
+  const d = S.data, st = d.settings, now = new Date();
+  if (st.notificationsEnabled === false) return;
+  const seen = d.pc.notified; let changed = false;
+  const once = (key, title, body) => { if (seen[key]) return; seen[key] = C.iso(now); changed = true; notify(title, body); };
+  const hour = now.getHours();
+  if (hour >= (st.reminderHour ?? 9)) {
+    const days = (st.reminderDays || [7, 3, 1]);
+    for (const s of d.subscriptions) {
+      if (s.status !== 'active' || s.remindersEnabled === false) continue;
+      const du = C.due(s, now); if (!du) continue;
+      const n = C.daysUntil(du.date, now);
+      if (du.overdue) once(`venc-${s.id}-${C.dayKey(du.date)}`, `${s.name} está vencido`, `El cobro del ${fDate(du.date)} sigue sin marcarse como pagado.`);
+      else if (n === 0 && st.remindOnDay !== false) once(`hoy-${s.id}-${C.dayKey(du.date)}`, `${s.name} se cobra hoy`, money(C.chargeAmount(s, du.date), s.currency));
+      else if ((s.customReminderDays || days).includes(n)) once(`pre${n}-${s.id}-${C.dayKey(du.date)}`, `${s.name} se cobra en ${n} ${n === 1 ? 'día' : 'días'}`, `${money(C.chargeAmount(s, du.date), s.currency)} · ${fDate(du.date)}`);
+    }
+  }
+  if (d.pc.notifyStudio !== false) for (const j of d.studio.jobs) {
+    if (j.delivered || j.stage === 'quote') continue;
+    const at = C.parse(j.date); const mins = (at - now) / 60000;
+    const what = j.kind === 'tattoo' ? 'Cita de tatuaje' : 'Entrega de dibujo';
+    if (C.daysUntil(at, now) === 1 && hour >= 9) once(`job1-${j.id}-${C.dayKey(at)}`, `${what} mañana`, `${C.jobTitle(j)} · ${j.client || 'Cliente'}${j.kind === 'tattoo' ? ' · ' + fTime(at) : ''}`);
+    if (j.kind === 'tattoo' && mins > 0 && mins <= 60) once(`job0-${j.id}-${C.dayKey(at)}`, 'Cita en menos de una hora', `${C.jobTitle(j)} · ${j.client || 'Cliente'} · ${fTime(at)}`);
+  }
+  if (d.pc.notifyRestock !== false) for (const c of d.pc.consumables) {
+    if (c.qty < c.min) once(`min-${c.id}-${C.dayKey(now)}`, `${c.name} está por agotarse`, `Quedan ${c.qty}; tu mínimo es ${c.min}.`);
+    if (c.nextRestock && C.daysUntil(C.parse(c.nextRestock), now) === 1) once(`rs-${c.id}-${C.dayKey(C.parse(c.nextRestock))}`, `Restock de ${c.name} mañana`, c.cost ? `Costo aproximado ${money(c.cost)}` : '');
+  }
+  // Limpia avisos de hace más de 60 días.
+  for (const k of Object.keys(seen)) if (now - C.parse(seen[k]) > 60 * C.DAY) { delete seen[k]; changed = true; }
+  if (changed) save();
+}
+
+// Tipos de cambio (las mismas fuentes que en iPhone).
+export async function refreshRates(force = false) {
+  const r = S.data.rates;
+  if (!force && r.updated && new Date() - C.parse(r.updated) < 12 * 3600_000) return;
+  for (const url of ['https://open.er-api.com/v6/latest/USD', 'https://api.frankfurter.app/latest?from=USD']) {
+    try {
+      const res = await fetch(url); if (!res.ok) continue;
+      const j = await res.json();
+      const rates = j.rates; if (!rates) continue;
+      rates.USD = 1;
+      S.data.rates = { rates, updated: C.iso(new Date()) };
+      save(); if (force) { toast('Tipos de cambio actualizados'); render(); }
+      return;
+    } catch {}
+  }
+  if (force) toast('No se pudieron descargar los tipos de cambio');
+}
+
+// Busca versiones nuevas de la app de PC en GitHub.
+export async function checkUpdates(manual = false) {
+  try {
+    const res = await fetch('https://api.github.com/repos/akergc47/Cuota/releases?per_page=20');
+    const list = await res.json();
+    const rel = list.find(r => /^pc-v/.test(r.tag_name));
+    if (!rel) { if (manual) toast('No hay versiones de PC publicadas todavía'); return; }
+    const latest = rel.tag_name.replace(/^pc-v/, '');
+    const newer = latest.split('.').map(Number).reduce((acc, n, i) => acc ?? (n > (S.version.split('.').map(Number)[i] || 0) ? true : n < (S.version.split('.').map(Number)[i] || 0) ? false : null), null);
+    if (newer) {
+      modal(`<h2>Hay una versión nueva</h2><p style="margin:0">Cuota para PC ${esc(latest)} está lista. Tienes la ${esc(S.version)}.</p><div class="foot"><button class="btn ghost" data-act="close">Después</button><button class="btn" data-act="open-release">Descargar</button></div>`);
+      document.querySelector('[data-act=open-release]').onclick = () => { closeModal(); openUrl(rel.html_url); };
+    } else if (manual) toast(`Tienes la versión más nueva (${S.version})`);
+  } catch { if (manual) toast('No se pudo revisar GitHub'); }
+}
+
+// ---------- Eventos globales ----------
+import { ACTIONS, CHANGES } from './views.js';
+document.addEventListener('change', e => {
+  const k = e.target.dataset?.actChange;
+  if (k && CHANGES[k]) CHANGES[k](e.target, e);
+});
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'modal-bg') { if (e.target === el) { closeModal(); modalClose?.(); } return; }
+  if (act === 'close') { closeModal(); modalClose?.(); return; }
+  if (act === 'go') { go(el.dataset.v); return; }
+  if (act === 'ui') { S.ui[el.dataset.k] = el.dataset.v; render(); return; }
+  const fn = ACTIONS[act];
+  if (fn) { e.preventDefault(); fn(el, e); }
+});
+document.addEventListener('input', e => {
+  const k = e.target.dataset?.search;
+  if (k) {
+    S.ui[k] = e.target.value;
+    const pos = e.target.selectionStart;
+    render();
+    const el = document.querySelector(`[data-search="${k}"]`);
+    if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.modal')) { closeModal(); modalClose?.(); } });
+
+(async () => {
+  await load();
+  render();
+  refreshRates();
+  checkAlerts();
+  setInterval(checkAlerts, 30 * 60_000);
+  setInterval(() => { if (!document.querySelector('.modal')) render(); }, 10 * 60_000);
+  if (S.data.settings.autoCheckUpdates !== false) setTimeout(() => checkUpdates(false), 4000);
+})();

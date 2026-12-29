@@ -1,0 +1,77 @@
+name: Compilar Cuota para PC (Windows)
+
+# Solo la rama de PC: la app de iPhone sigue igual en main.
+on:
+  push:
+    branches: [ pc ]
+    paths: [ 'desktop/**', '.github/workflows/build-windows.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Probar los cálculos
+        run: node desktop/tests/core.test.mjs
+
+      - name: Instalar Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Poner el número de versión
+        shell: pwsh
+        run: |
+          $v = "1.0.${{ github.run_number }}"
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+          (Get-Content desktop/src-tauri/tauri.conf.json) -replace '"version": "1.0.0"', "`"version`": `"$v`"" | Set-Content desktop/src-tauri/tauri.conf.json
+          (Get-Content desktop/src-tauri/Cargo.toml) -replace '^version = "1.0.0"', "version = `"$v`"" | Set-Content desktop/src-tauri/Cargo.toml
+
+      - name: Compilar
+        working-directory: desktop
+        run: npx --yes @tauri-apps/cli@2 build
+
+      - name: Preparar descargas
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item desktop/src-tauri/target/release/cuota.exe "dist/Cuota-PC-portable-$env:VERSION.exe"
+          $setup = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          Copy-Item $setup.FullName "dist/Cuota-PC-instalador-$env:VERSION.exe"
+          Get-ChildItem dist | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cuota-PC-${{ env.VERSION }}
+          path: dist/*
+
+      # Versión de prueba: nunca se marca como la más reciente,
+      # así SideStore y AltStore siguen leyendo la versión de iPhone.
+      - name: Publicar la versión de PC
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pc-v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: Cuota para PC ${{ env.VERSION }}
+          prerelease: true
+          make_latest: false
+          body: |
+            Cuota para Windows 10 y 11.
+            - **Instalador:** Cuota-PC-instalador-${{ env.VERSION }}.exe (se instala solo para tu usuario, sin permisos de administrador).
+            - **Portable:** Cuota-PC-portable-${{ env.VERSION }}.exe (no se instala; guarda tus datos en la carpeta CuotaDatos junto al archivo).
+            Windows puede mostrar «Windows protegió tu PC» porque la app no está firmada: elige «Más información» y luego «Ejecutar de todas formas».
+          files: dist/*
