@@ -113,7 +113,7 @@ struct SettingsView: View {
 
                 Section("Cuota para PC") {
                     NavigationLink { PCLinkView() } label: {
-                        Label("Conectar con PC", systemImage: "qrcode.viewfinder")
+                        Label("Sincronizar con PC", systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
 

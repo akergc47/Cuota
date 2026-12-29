@@ -172,4 +172,50 @@ check(Billing.state(rent, on: rent.firstChargeDate, now: now) == .overdue, "cobr
 rent.autoPay = true
 check(Billing.state(rent, on: rent.firstChargeDate, now: now) == .paid, "automático que ya pasó")
 
+// Sincronización con la PC
+var sd = AppData()
+let sa = Subscription(name: "Netflix", amount: 219, currency: "MXN", firstChargeDate: now)
+sd.subscriptions = [sa]
+var led = SyncLedger()
+check(SyncEngine.refresh(sd, ledger: &led, now: now) == 0 && led.entries["s:" + sa.id.uuidString]?.at == SyncEngine.epoch, "primera vez: fecha inicial")
+check(SyncEngine.refresh(sd, ledger: &led, now: now) == 0, "sin cambios no fecha nada")
+sd.subscriptions[0].amount = 249
+let t1 = now.addingTimeInterval(60)
+check(SyncEngine.refresh(sd, ledger: &led, now: t1) == 1 && led.entries["s:" + sa.id.uuidString]?.at == SyncEngine.stamp(t1) && led.dirty, "editar fecha el gasto")
+let pay = SyncEngine.payload(sd, ledger: led)
+check(pay.contains { ($0["id"] as? String) == "s:" + sa.id.uuidString && ($0["at"] as? String)?.contains(".") == true }, "se manda con milisegundos")
+// La PC manda una edición más nueva y un gasto nuevo (con un campo que solo usa la PC)
+let pcNew = UUID()
+var fromPC: [[String: Any]] = [
+    ["id": "s:" + sa.id.uuidString, "at": SyncEngine.wire(now.addingTimeInterval(120)),
+     "data": ["id": sa.id.uuidString, "name": "Netflix", "amount": 299, "currency": "MXN", "firstChargeDate": "2026-12-01T18:00:00Z", "business": true]],
+    ["id": "s:" + pcNew.uuidString, "at": SyncEngine.wire(now.addingTimeInterval(130)),
+     "data": ["id": pcNew.uuidString, "name": "Luz", "amount": 400, "currency": "MXN", "firstChargeDate": "2026-12-10T18:00:00Z"]]
+]
+SyncEngine.refresh(sd, ledger: &led, now: now.addingTimeInterval(140))
+var ch = SyncEngine.apply(fromPC, to: &sd, ledger: &led)
+check(ch.subs == 2 && sd.subscriptions.count == 2 && sd.subscriptions.first { $0.id == sa.id }?.amount == 299, "llegan edición y gasto nuevo de la PC")
+check(SyncEngine.refresh(sd, ledger: &led, now: now.addingTimeInterval(150)) == 0, "lo que llegó no se vuelve a fechar")
+ch = SyncEngine.apply(fromPC, to: &sd, ledger: &led)
+check(ch.total == 0, "lo mismo otra vez no cuenta como cambio")
+// Algo más viejo que lo de aquí se ignora
+sd.subscriptions[0].amount = 310
+SyncEngine.refresh(sd, ledger: &led, now: now.addingTimeInterval(200))
+fromPC[0]["at"] = SyncEngine.wire(now.addingTimeInterval(190))
+ch = SyncEngine.apply([fromPC[0]], to: &sd, ledger: &led)
+check(ch.total == 0 && sd.subscriptions.first { $0.id == sa.id }?.amount == 310, "gana el cambio más reciente (iPhone)")
+// Borrado en la PC
+ch = SyncEngine.apply([["id": "s:" + pcNew.uuidString, "at": SyncEngine.wire(now.addingTimeInterval(300)), "deleted": true]], to: &sd, ledger: &led)
+check(ch.subs == 1 && sd.subscriptions.count == 1 && led.tombs["s:" + pcNew.uuidString] != nil, "borrado en la PC se borra aquí")
+// Borrado aquí: se manda como borrado
+sd.subscriptions.removeAll()
+SyncEngine.refresh(sd, ledger: &led, now: now.addingTimeInterval(400))
+check(SyncEngine.payload(sd, ledger: led).contains { ($0["id"] as? String) == "s:" + sa.id.uuidString && ($0["deleted"] as? Bool) == true }, "borrado aquí se manda a la PC")
+// Pedido nuevo de la PC con campos que solo usa la PC
+let jid = UUID()
+ch = SyncEngine.apply([["id": "j:" + jid.uuidString, "at": SyncEngine.wire(now.addingTimeInterval(500)),
+                        "data": ["id": jid.uuidString, "client": "Ana", "kind": "tattoo", "total": 1200, "date": "2026-12-30T18:00:00Z", "stage": "progress", "style": "Línea fina"]]], to: &sd, ledger: &led)
+check(ch.jobs == 1 && sd.studio.jobs.first?.client == "Ana" && sd.studio.jobs.first?.kind == .tattoo, "pedido de la PC llega")
+check(SyncEngine.parse("2026-12-29T23:01:04Z") != nil && SyncEngine.parse("2026-12-29T23:01:04.123Z") != nil, "lee fechas con y sin milisegundos")
+
 exit(failures == 0 ? 0 : 1)

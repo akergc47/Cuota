@@ -23,6 +23,10 @@ enum WhatsNew {
         WhatsNewRelease(id: 2, items: [
             WhatsNewItem(symbol: "qrcode.viewfinder", title: "Conectar con PC", detail: "Escanea el código de Cuota para PC y manda tus gastos, pagos y los dibujos y tatuajes pendientes."),
             WhatsNewItem(symbol: "desktopcomputer", title: "Cuota para Windows", detail: "En la PC ves cuándo y cuánto pagas, el uso de cada gasto, lo que podrías ahorrar y tu calendario.")
+        ]),
+        WhatsNewRelease(id: 3, items: [
+            WhatsNewItem(symbol: "arrow.triangle.2.circlepath", title: "Sincronización con la PC", detail: "Vincula una vez con el código de Cuota para PC. Cada gasto, pago, dibujo o tatuaje que cambies en uno aparece solo en el otro cuando están en el mismo Wi-Fi."),
+            WhatsNewItem(symbol: "clock.arrow.circlepath", title: "Gana lo más reciente", detail: "Si cambias lo mismo en el iPhone y en la PC, se queda el último cambio.")
         ])
     ]
 

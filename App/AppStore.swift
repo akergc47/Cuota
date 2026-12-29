@@ -123,6 +123,23 @@ final class AppStore: ObservableObject {
         await NotificationManager.reschedule(snapshot)
         await NotificationManager.updateBadge(snapshot)
         CalendarManager.shared.syncAll(snapshot)
+        PCSync.shared.noteLocalChange(snapshot)
+    }
+
+    /// Cambios que llegaron de Cuota para PC: se guardan y se actualizan widget, avisos y calendario.
+    func applySynced(_ newData: AppData) {
+        suppressSave = true
+        data = newData
+        suppressSave = false
+        SharedStore.save(newData)
+        lastDiskStamp = SharedStore.modificationDate()
+        WidgetIcons.export(newData.subscriptions)
+        WidgetCenter.shared.reloadAllTimelines()
+        CalendarManager.shared.syncAll(newData)
+        Task {
+            await NotificationManager.reschedule(newData)
+            await NotificationManager.updateBadge(newData)
+        }
     }
 
     /// Al volver a la app: tasas del día, notificaciones al día y respaldo automático.
@@ -137,6 +154,7 @@ final class AppStore: ObservableObject {
         await NotificationManager.updateBadge(data)
         CalendarManager.shared.syncAll(data)
         Backup.autoBackupIfNeeded(data)
+        PCSync.shared.start()
         await checkForUpdates()
     }
 
@@ -346,6 +364,8 @@ final class AppStore: ObservableObject {
     }
 
     func eraseAll() {
+        // Borrar el iPhone no debe borrar también la PC.
+        PCSync.shared.forget()
         CalendarManager.shared.removeAllEvents()
         for s in data.subscriptions { CalendarManager.shared.removeReminder(for: s.id) }
         for j in data.studio.jobs { StudioPhotos.delete(j.photos) }

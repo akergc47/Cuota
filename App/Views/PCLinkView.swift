@@ -2,9 +2,10 @@ import SwiftUI
 import AVFoundation
 import Network
 
-// MARK: - Conexión con Cuota para PC
+// MARK: - Vincular con Cuota para PC
 // La PC muestra un QR con su dirección en la red local y una clave de un solo uso
-// (cuota://pc?h=192.168.1.5:47821&t=CLAVE). El iPhone lo escanea y manda sus datos.
+// (cuota://pc?h=192.168.1.5:47821&t=CLAVE). El iPhone lo escanea y se vincula; desde ahí
+// la sincronización es automática (ver PCSync).
 
 struct PCTarget: Equatable {
     let host: String
@@ -30,178 +31,149 @@ struct PCTarget: Equatable {
     }
 }
 
-/// Lo que se manda a la PC: por ahora gastos con sus pagos y los encargos sin terminar.
-struct PCSyncEnvelope: Encodable {
-    var format = "cuota-sync-1"
-    var sentAt = Date()
-    var device: String
-    var appVersion: String
-    var data: AppData
-}
-
-enum PCLink {
-    static func payload(from data: AppData) -> AppData {
-        var d = data
-        d.savings = SavingsData()
-        d.studio.jobs = d.studio.jobs.filter { !$0.finished }
-        return d
-    }
-
-    static func encode(_ data: AppData) throws -> Data {
-        let env = PCSyncEnvelope(
-            device: UIDevice.current.name,
-            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
-            data: payload(from: data))
-        return try SharedStore.encoder().encode(env)
-    }
-
-    /// POST por TCP con Network.framework (la red local no pasa por App Transport Security).
-    static func send(_ body: Data, to target: PCTarget) async throws -> String {
-        let conn = NWConnection(host: NWEndpoint.Host(target.host), port: NWEndpoint.Port(rawValue: target.port)!, using: .tcp)
-        let head = "POST /sync HTTP/1.1\r\nHost: \(target.host):\(target.port)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nX-Cuota-Token: \(target.token)\r\nConnection: close\r\n\r\n"
-        var request = Data(head.utf8)
-        request.append(body)
-        return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<String, Error>) in
-            var finished = false
-            let lock = NSLock()
-            func finish(_ r: Result<String, Error>) {
-                lock.lock(); defer { lock.unlock() }
-                guard !finished else { return }
-                finished = true
-                conn.cancel()
-                cont.resume(with: r)
-            }
-            var received = Data()
-            func receive() {
-                conn.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { chunk, _, done, error in
-                    if let chunk { received.append(chunk) }
-                    if done || error != nil {
-                        let text = String(decoding: received, as: UTF8.self)
-                        let status = Int(text.split(separator: " ").dropFirst().first ?? "") ?? 0
-                        let message = text.components(separatedBy: "\r\n\r\n").dropFirst().joined()
-                        let human = (try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any])?["message"] as? String
-                        if status == 200 { finish(.success(human ?? "La PC recibió tus datos.")) }
-                        else if status > 0 { finish(.failure(LinkError.rejected(human ?? "La PC respondió con un error (\(status))."))) }
-                        else { finish(.failure(LinkError.noAnswer)) }
-                    } else {
-                        receive()
-                    }
-                }
-            }
-            conn.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    conn.send(content: request, completion: .contentProcessed { error in
-                        if let error { finish(.failure(error)) } else { receive() }
-                    })
-                case .failed(let e): finish(.failure(e))
-                case .waiting(let e):
-                    // Sin permiso de red local o la PC no está en la misma red.
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 6) { finish(.failure(LinkError.waiting(e.localizedDescription))) }
-                default: break
-                }
-            }
-            conn.start(queue: .global())
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { finish(.failure(LinkError.noAnswer)) }
-        }
-    }
-
-    enum LinkError: LocalizedError {
-        case rejected(String), noAnswer, waiting(String)
-        var errorDescription: String? {
-            switch self {
-            case .rejected(let m): return m
-            case .noAnswer: return "La PC no respondió. Revisa que los dos estén en el mismo Wi-Fi y que la ventana del código siga abierta."
-            case .waiting: return "No se pudo llegar a la PC. Si apareció el permiso de red local, acéptalo y vuelve a tocar Enviar. Revisa también que la PC y el iPhone estén en el mismo Wi-Fi."
-            }
-        }
-    }
-}
-
 struct PCLinkView: View {
     @EnvironmentObject var store: AppStore
+    @ObservedObject private var sync = PCSync.shared
     var initial: URL? = nil
 
     @State private var target: PCTarget? = nil
     @State private var scanning = false
-    @State private var sending = false
-    @State private var result: String? = nil
+    @State private var pairing = false
     @State private var error: String? = nil
+    @State private var confirmUnpair = false
 
     var body: some View {
-        let payload = PCLink.payload(from: store.data)
-        let pending = payload.studio.jobs
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Manda tus datos a Cuota para PC", systemImage: "desktopcomputer").font(.headline)
-                    Text("En la PC abre Configuración › Conectar con iPhone para ver el código. El iPhone y la PC deben estar en el mismo Wi-Fi.")
+                    Label("Sincronizar con Cuota para PC", systemImage: "arrow.triangle.2.circlepath").font(.headline)
+                    Text("Vincula una vez y cada gasto, pago, dibujo o tatuaje que agregues, cambies o borres en el iPhone o en la PC aparece solo en el otro.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
             }
 
-            Section("Qué se envía") {
-                LabeledContent("Gastos y recibos", value: "\(payload.subscriptions.count)")
-                LabeledContent("Pagos registrados", value: "\(payload.subscriptions.reduce(0) { $0 + $1.payments.count })")
-                LabeledContent("Dibujos pendientes", value: "\(pending.filter { $0.kind == .drawing }.count)")
-                LabeledContent("Tatuajes pendientes", value: "\(pending.filter { $0.kind == .tattoo }.count)")
-                Text("Incluye cuándo y cuánto pagas, el uso de cada gasto y tus precios del Estudio. El ahorro no se envía por ahora.")
-                    .font(.footnote).foregroundStyle(.secondary)
+            if let p = sync.pairing {
+                Section {
+                    LabeledContent("PC", value: p.pcName)
+                    LabeledContent("Última vez", value: lastText)
+                    if let status = statusText {
+                        Text(status).font(.footnote).foregroundStyle(statusColor)
+                    }
+                    Button {
+                        Task { await sync.syncNow(force: true) }
+                    } label: {
+                        HStack {
+                            Label("Sincronizar ahora", systemImage: "arrow.triangle.2.circlepath")
+                            Spacer()
+                            if sync.phase == .working { ProgressView() }
+                        }
+                    }
+                } header: {
+                    Text("Vinculado")
+                }
+            }
+
+            if let target {
+                Section {
+                    LabeledContent("PC", value: "\(target.host):\(target.port)")
+                    Button {
+                        Task { await pair(target) }
+                    } label: {
+                        HStack {
+                            Label(pairing ? "Vinculando…" : "Vincular con esta PC", systemImage: "link")
+                            Spacer()
+                            if pairing { ProgressView() }
+                        }
+                    }
+                    .disabled(pairing)
+                } footer: {
+                    Text("El iPhone y la PC deben estar en el mismo Wi-Fi.")
+                }
             }
 
             Section {
-                if let target {
-                    LabeledContent("PC", value: "\(target.host):\(target.port)")
-                    Button {
-                        Task { await send(to: target) }
-                    } label: {
-                        HStack {
-                            Label(sending ? "Enviando…" : "Enviar a la PC", systemImage: "paperplane.fill")
-                            Spacer()
-                            if sending { ProgressView() }
-                        }
-                    }
-                    .disabled(sending)
-                    Button("Escanear otro código") { scanning = true }
-                } else {
-                    Button {
-                        scanning = true
-                    } label: {
-                        Label("Escanear el código de la PC", systemImage: "qrcode.viewfinder")
-                    }
+                Button {
+                    scanning = true
+                } label: {
+                    Label(sync.pairing == nil ? "Escanear el código de la PC" : "Vincular con otra PC", systemImage: "qrcode.viewfinder")
+                }
+                if sync.pairing != nil {
+                    Button("Dejar de sincronizar", role: .destructive) { confirmUnpair = true }
                 }
             } footer: {
-                if let result { Text(result).foregroundStyle(.green) }
                 if let error { Text(error).foregroundStyle(.red) }
+                else if sync.pairing == nil { Text("En la PC abre Configuración › Vincular tu iPhone para ver el código.") }
+            }
+
+            Section("Qué se sincroniza") {
+                Label("Gastos y recibos, con pagos, precios y uso", systemImage: "creditcard")
+                Label("Dibujos y tatuajes, con anticipos y entregas", systemImage: "paintpalette")
+                Label("Precios del Estudio y stock de cuadros", systemImage: "tag")
+                Text("El ahorro y la configuración se quedan en cada equipo. Si cambias lo mismo en los dos, se queda el cambio más reciente.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+
+            Section("Cuándo") {
+                Text("Mientras Cuota esté abierta en la PC y los dos estén en el mismo Wi-Fi: al abrir la app, cada vez que cambias algo y cada 15 segundos mientras la usas. Fuera de casa tus cambios se guardan y se pasan al volver.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .scrollContentBackground(.hidden)
         .background(ThemeBackground(theme: store.data.settings.background))
-        .navigationTitle("Conectar con PC")
+        .navigationTitle("Sincronizar con PC")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $scanning) {
             QRScannerSheet { text in
                 scanning = false
                 if let t = PCTarget(text) {
-                    target = t; error = nil; result = nil
+                    target = t; error = nil
                 } else {
                     error = "Ese código no es de Cuota para PC."
                 }
             }
+        }
+        .confirmationDialog("¿Dejar de sincronizar con la PC?", isPresented: $confirmUnpair, titleVisibility: .visible) {
+            Button("Dejar de sincronizar", role: .destructive) { sync.unpair() }
+        } message: {
+            Text("Tus datos se quedan como están en los dos. Para volver a sincronizar, escanea el código de la PC otra vez.")
         }
         .onAppear {
             if let initial, target == nil { target = PCTarget(initial.absoluteString) }
         }
     }
 
-    private func send(to target: PCTarget) async {
-        sending = true; error = nil; result = nil
-        defer { sending = false }
+    private var lastText: String {
+        guard let d = sync.lastSync else { return "Todavía no" }
+        let f = RelativeDateTimeFormatter()
+        f.locale = Locale(identifier: "es_MX")
+        f.unitsStyle = .full
+        return f.localizedString(for: d, relativeTo: Date())
+    }
+
+    private var statusText: String? {
+        switch sync.phase {
+        case .idle, .working: return nil
+        case .ok: return "Todo al día."
+        case .away: return "No encuentro la PC en esta red. Tus cambios se pasarán cuando el iPhone y la PC estén en el mismo Wi-Fi con Cuota abierta en la PC."
+        case .failed(let m): return m
+        }
+    }
+
+    private var statusColor: Color {
+        switch sync.phase {
+        case .ok: return .green
+        case .failed: return .red
+        default: return .secondary
+        }
+    }
+
+    private func pair(_ t: PCTarget) async {
+        pairing = true; error = nil
+        defer { pairing = false }
         do {
-            let body = try PCLink.encode(store.data)
-            result = try await PCLink.send(body, to: target)
-            self.target = nil   // la clave de la PC sirve una sola vez
+            try await sync.pair(with: t)
+            target = nil
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         } catch {
             self.error = error.localizedDescription

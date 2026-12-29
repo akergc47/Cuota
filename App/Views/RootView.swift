@@ -93,6 +93,7 @@ struct RootView: View {
                 if locked { unlock() }
             case .background:
                 if store.data.settings.biometricLock { locked = true }
+                PCSync.shared.stop()
                 Task { await store.persistNow() }
             default:
                 break
