@@ -111,6 +111,12 @@ struct SettingsView: View {
 
                 UpdatesSection()
 
+                Section("Cuota para PC") {
+                    NavigationLink { PCLinkView() } label: {
+                        Label("Conectar con PC", systemImage: "qrcode.viewfinder")
+                    }
+                }
+
                 Section("Datos") {
                     NavigationLink { DataSettingsView() } label: {
                         Label("Respaldo, importar y exportar a Excel", systemImage: "externaldrive.fill")
@@ -139,6 +145,13 @@ struct SettingsView: View {
                 Button("Listo") { hideKeyboard() }
                     .font(.body.weight(.semibold))
             }
+            }
+            .sheet(isPresented: Binding(get: { store.pendingPCLink != nil }, set: { if !$0 { store.pendingPCLink = nil } })) {
+                NavigationStack {
+                    PCLinkView(initial: store.pendingPCLink)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Listo") { store.pendingPCLink = nil } } }
+                }
+                .environmentObject(store)
             }
             .sheet(isPresented: $showCurrency) {
                 CurrencyPickerView(selection: $store.data.settings.homeCurrency)

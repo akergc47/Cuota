@@ -105,7 +105,7 @@ struct RootView: View {
             if store.pendingAdd { tab = .expenses }
         }
         .onOpenURL { url in
-            // cuota://sub/<id>  ·  cuota://calendar
+            // cuota://sub/<id>  ·  cuota://calendar  ·  cuota://pc?h=…&t=… (código de Cuota para PC)
             guard url.scheme == "cuota" else { return }
             switch url.host ?? "" {
             case "sub":
@@ -121,6 +121,9 @@ struct RootView: View {
                 tab = .expenses
                 store.pendingShared = true
             case "stats": tab = .stats
+            case "pc":
+                tab = .settings
+                store.pendingPCLink = url
             default: tab = .expenses
             }
         }

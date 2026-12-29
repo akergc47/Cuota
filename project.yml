@@ -54,6 +54,10 @@ targets:
         NSRemindersFullAccessUsageDescription: Cuota crea recordatorios para tus pagos en la app Recordatorios.
         NSRemindersUsageDescription: Cuota crea recordatorios para tus pagos.
         NSFaceIDUsageDescription: Usa Face ID para proteger tus datos de pagos.
+        NSCameraUsageDescription: Cuota usa la cámara para leer el código QR de Cuota para PC.
+        NSLocalNetworkUsageDescription: Cuota se conecta a Cuota para PC en tu red Wi-Fi para enviarle tus gastos y pedidos.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSPhotoLibraryUsageDescription: Elige capturas de pantalla para importar suscripciones o una imagen como ícono.
     entitlements:
       path: App/Cuota.entitlements

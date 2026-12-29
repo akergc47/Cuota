@@ -18,6 +18,8 @@ final class AppStore: ObservableObject {
     @Published var pendingOpenSubID: UUID? = nil
     @Published var pendingAdd = false
     @Published var pendingShared = false
+    /// Código QR de Cuota para PC abierto desde la cámara.
+    @Published var pendingPCLink: URL? = nil
     /// Pestaña a la que alguna pantalla pide saltar.
     @Published var requestedTab: Int? = nil
     /// Día que el calendario debe mostrar al abrirse desde Estudio.

@@ -19,6 +19,10 @@ enum WhatsNew {
             WhatsNewItem(symbol: "calendar", title: "Activas por mes", detail: "Se agrupan en mes actual y próximo, con lo pagado y lo que falta por pagar."),
             WhatsNewItem(symbol: "paintpalette.fill", title: "Estudio", detail: "Rostro adicional en pedidos de dibujo y stock de cuadros con medidas."),
             WhatsNewItem(symbol: "sparkles", title: "Pantalla de novedades", detail: "Después de cada actualización verás aquí lo que cambió.")
+        ]),
+        WhatsNewRelease(id: 2, items: [
+            WhatsNewItem(symbol: "qrcode.viewfinder", title: "Conectar con PC", detail: "Escanea el código de Cuota para PC y manda tus gastos, pagos y los dibujos y tatuajes pendientes."),
+            WhatsNewItem(symbol: "desktopcomputer", title: "Cuota para Windows", detail: "En la PC ves cuándo y cuánto pagas, el uso de cada gasto, lo que podrías ahorrar y tu calendario.")
         ])
     ]
 
