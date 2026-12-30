@@ -170,12 +170,14 @@ struct StudioJob: Codable, Identifiable, Equatable {
     var notes = ""
     /// Nombres de archivo de las fotos de referencia.
     var photos: [String] = []
+    /// Costo de materiales (para la ganancia). `nil` = no se ha puesto; así no borra el de la PC.
+    var materials: Double? = nil
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case id, created, kind, client, channel, handle, name, date, faces, addSomething, removeSomething, improve
-        case frameID, frameSize, size, bodyPlace, hours, color, total, lines, payments, delivered, deliveredDate, notes, photos
+        case frameID, frameSize, size, bodyPlace, hours, color, total, lines, payments, delivered, deliveredDate, notes, photos, materials
     }
 
     init(from decoder: Decoder) throws {
@@ -205,6 +207,7 @@ struct StudioJob: Codable, Identifiable, Equatable {
         deliveredDate = try? c.decodeIfPresent(Date.self, forKey: .deliveredDate)
         notes = c.value(.notes, notes)
         photos = c.value(.photos, photos)
+        materials = try? c.decodeIfPresent(Double.self, forKey: .materials)
     }
 
     var title: String {

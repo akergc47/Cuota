@@ -124,6 +124,7 @@ final class AppStore: ObservableObject {
         await NotificationManager.updateBadge(snapshot)
         CalendarManager.shared.syncAll(snapshot)
         PCSync.shared.noteLocalChange(snapshot)
+        GoogleCalendarSync.shared.schedule()
     }
 
     /// Cambios que llegaron de Cuota para PC: se guardan y se actualizan widget, avisos y calendario.
@@ -136,6 +137,7 @@ final class AppStore: ObservableObject {
         WidgetIcons.export(newData.subscriptions)
         WidgetCenter.shared.reloadAllTimelines()
         CalendarManager.shared.syncAll(newData)
+        GoogleCalendarSync.shared.schedule()
         Task {
             await NotificationManager.reschedule(newData)
             await NotificationManager.updateBadge(newData)
@@ -155,6 +157,7 @@ final class AppStore: ObservableObject {
         CalendarManager.shared.syncAll(data)
         Backup.autoBackupIfNeeded(data)
         PCSync.shared.start()
+        GoogleCalendarSync.shared.schedule(0.5)
         await checkForUpdates()
     }
 

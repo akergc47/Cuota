@@ -13,6 +13,7 @@ settings:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     CUOTA_REPO: ""
+    CUOTA_GOOGLE_CLIENT_ID: ""
     TARGETED_DEVICE_FAMILY: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     CODE_SIGN_STYLE: Automatic
@@ -34,6 +35,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: es
         CuotaGitHubRepo: $(CUOTA_REPO)
+        CuotaGoogleClientID: $(CUOTA_GOOGLE_CLIENT_ID)
         LSApplicationCategoryType: public.app-category.finance
         UILaunchScreen:
           UIColorName: AccentColor

@@ -213,6 +213,13 @@ final class PCSync: ObservableObject {
         }
     }
 
+    /// Fechas de cambio de cada registro (las mismas que tendrá la PC tras sincronizar).
+    /// Las usa Google Calendar para no reescribir lo que la PC ya mandó.
+    func stamps(for data: AppData) -> SyncLedger {
+        noteLocalChange(data)
+        return ledger
+    }
+
     // MARK: Cuándo se sincroniza
 
     /// Lo llama AppStore cada vez que guarda: si algo cambió, se manda a la PC en un momento.

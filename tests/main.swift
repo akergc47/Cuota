@@ -218,4 +218,42 @@ ch = SyncEngine.apply([["id": "j:" + jid.uuidString, "at": SyncEngine.wire(now.a
 check(ch.jobs == 1 && sd.studio.jobs.first?.client == "Ana" && sd.studio.jobs.first?.kind == .tattoo, "pedido de la PC llega")
 check(SyncEngine.parse("2026-12-29T23:01:04Z") != nil && SyncEngine.parse("2026-12-29T23:01:04.123Z") != nil, "lee fechas con y sin milisegundos")
 
+// Google Calendar: identificadores fijos y contenido
+let gid = UUID(uuidString: "3F2A1B4C-5D6E-4F70-8A9B-0C1D2E3F4A5B")!
+let allowed = Set("abcdefghijklmnopqrstuv0123456789")
+check(GoogleEvents.jobEventID(gid) == "cuotaj3f2a1b4c5d6e4f708a9b0c1d2e3f4a5b", "id fijo del encargo")
+let gday = cal.date(from: DateComponents(year: 2027, month: 1, day: 5, hour: 12))!
+check(GoogleEvents.chargeEventID(gid, day: gday, calendar: cal) == "cuotas3f2a1b4c5d6e4f708a9b0c1d2e3f4a5b20270105", "id fijo del cobro")
+check(GoogleEvents.chargeEventID(gid, day: gday, calendar: cal).allSatisfy { allowed.contains($0) }, "id válido para Google")
+check(GoogleEvents.money(1250) == "$1,250" && GoogleEvents.money(1250.5) == "$1,250.50" && GoogleEvents.money(0) == "$0" && GoogleEvents.money(1_000_000) == "$1,000,000", "formato de dinero")
+var gj = StudioJob()
+gj.id = gid
+gj.kind = .drawing
+gj.client = "Ana"
+gj.channel = .instagram
+gj.handle = "@ana.art"
+gj.faces = 2
+gj.color = false
+gj.frameSize = "30 × 40 cm"
+gj.total = 850
+gj.payments = [StudioPayment(date: gday, amount: 300)]
+check(GoogleEvents.jobSummary(gj) == "🎨 Dibujo · Ana · $850 · Anticipo $300", "título del dibujo")
+let gdesc = GoogleEvents.jobDescription(gj, calendar: cal)
+check(gdesc.contains("Contacto: Instagram · @ana.art") && gdesc.contains("Rostros: 2") && gdesc.contains("Blanco y negro")
+      && gdesc.contains("Cuadro 30 × 40 cm") && gdesc.contains("Falta: $550") && gdesc.contains("Pagos: 05/01/2027 $300"), "detalles del dibujo")
+gj.kind = .tattoo
+gj.size = .large
+gj.color = true
+gj.materials = 200
+gj.payments.append(StudioPayment(date: gday, amount: 550))
+check(GoogleEvents.jobSummary(gj) == "🖋️ Tatuaje · Ana · $850 · Pagado", "título del tatuaje pagado")
+let tdesc = GoogleEvents.jobDescription(gj, calendar: cal)
+check(tdesc.contains("Tamaño: Grande 20 cm") && tdesc.contains("Ganancia: $650") && tdesc.contains("Pagado: $850 (completo)"), "detalles del tatuaje")
+let gev = GoogleEvents.jobEvent(gj, at: now, calendar: cal)
+let gpriv = (gev["extendedProperties"] as? [String: Any])?["private"] as? [String: String]
+check(gpriv?["rec"] == "j:" + gid.uuidString && gpriv?["at"] == String(SyncEngine.ms(now)), "evento guarda registro y fecha de cambio")
+// Materiales: si no hay, no se manda (para no borrar el de la PC)
+let encodedJob = String(data: try! SharedStore.encoder().encode(StudioJob()), encoding: .utf8)!
+check(!encodedJob.contains("materials"), "sin materiales no se manda el campo")
+
 exit(failures == 0 ? 0 : 1)

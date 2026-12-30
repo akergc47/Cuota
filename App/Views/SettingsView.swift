@@ -75,6 +75,9 @@ struct SettingsView: View {
                     NavigationLink { CalendarSettingsView() } label: {
                         Label("Calendario y Recordatorios", systemImage: "calendar.badge.clock")
                     }
+                    NavigationLink { GoogleCalendarSettingsView() } label: {
+                        Label("Google Calendar", systemImage: "calendar.badge.plus")
+                    }
                     Picker(selection: $store.data.settings.sortMode) {
                         ForEach(SortMode.allCases) { m in Text(m.label).tag(m) }
                     } label: {
@@ -100,7 +103,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Privacidad")
                 } footer: {
-                    Text("Tus datos se guardan solo en este iPhone. Cuota no se conecta a tu banco, no pide contraseñas, no mueve dinero y no tiene anuncios. Lo único que consulta en internet son los tipos de cambio del día.")
+                    Text("Tus datos se guardan solo en este iPhone. Cuota no se conecta a tu banco, no pide contraseñas, no mueve dinero y no tiene anuncios. Lo único que consulta en internet son los tipos de cambio del día y, si la conectas, tu cuenta de Google Calendar.")
                 }
 
                 Section {
