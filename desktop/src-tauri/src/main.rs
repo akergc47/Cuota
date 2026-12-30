@@ -2,6 +2,7 @@
 // abre archivos y enlaces y manda los avisos de Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod gcal;
 mod link;
 mod update;
 
@@ -435,6 +436,46 @@ async fn update_install(app: AppHandle, state: tauri::State<'_, UpdateState>) ->
     Ok(())
 }
 
+// ---------- Google Calendar ----------
+
+#[tauri::command]
+fn gcal_status(app: AppHandle) -> Result<gcal::Status, String> {
+    Ok(gcal::status(&data_dir(&app)?))
+}
+
+#[tauri::command]
+async fn gcal_connect(app: AppHandle) -> Result<Option<String>, String> {
+    let dir = data_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<gcal::GoogleState>();
+        gcal::connect(&dir, &state)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn gcal_disconnect(app: AppHandle) -> Result<(), String> {
+    let dir = data_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<gcal::GoogleState>();
+        gcal::disconnect(&dir, &state)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn gcal_request(app: AppHandle, method: String, url: String, body: Option<String>) -> Result<gcal::Reply, String> {
+    let dir = data_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<gcal::GoogleState>();
+        gcal::request(&dir, &state, &method, &url, body)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if let Some(code) = update::cli(&args) {
@@ -449,6 +490,7 @@ fn main() {
     tauri::Builder::default()
         .manage(link::LinkState::default())
         .manage(UpdateState::default())
+        .manage(gcal::GoogleState::default())
         .plugin(tauri_plugin_notification::init())
         .register_uri_scheme_protocol("foto", |ctx, req| serve_photo(ctx.app_handle(), req.uri().path()))
         .setup(move |app| {
@@ -482,7 +524,11 @@ fn main() {
             link::sync_start,
             link::sync_reply,
             link::link_qr,
-            link::link_qr_stop
+            link::link_qr_stop,
+            gcal_status,
+            gcal_connect,
+            gcal_disconnect,
+            gcal_request
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar Cuota");

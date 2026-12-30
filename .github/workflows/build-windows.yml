@@ -27,6 +27,7 @@ jobs:
         run: |
           node desktop/tests/core.test.mjs
           node desktop/tests/sync.test.mjs
+          node desktop/tests/gcal.test.mjs
 
       - name: Instalar Rust
         uses: dtolnay/rust-toolchain@stable
@@ -46,6 +47,10 @@ jobs:
 
       - name: Compilar
         working-directory: desktop
+        env:
+          # Clave de Google Calendar (cliente «App de escritorio»). Si no están, la app compila igual sin Google.
+          CUOTA_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.CUOTA_GOOGLE_DESKTOP_CLIENT_ID }}
+          CUOTA_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.CUOTA_GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: npx --yes @tauri-apps/cli@2 build
 
       - name: Preparar descargas

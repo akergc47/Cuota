@@ -1,6 +1,6 @@
 // Pantallas personales: Gastos, Presupuestos, Calendario, Estadísticas, Ahorro y Configuración.
 import * as C from './core.js';
-import { S, pl, esc, money, money0, fDate, fTime, fRel, MESES, DIAS, cap, mesCorto, bar, stat, seg, chips, PLUS, head, empty, toast, commit, save, render, go, modal, closeModal, form, confirmBox, openUrl, saveFile, importBackup, exportBackup, linkPhone, unpairPhone, pairedPhones, refreshRates, checkUpdates, showNews, novedades, call, isApp, BG_LIST, restoreMenu, loadBackup, startSync } from './app.js';
+import { S, pl, esc, money, money0, fDate, fTime, fRel, MESES, DIAS, cap, mesCorto, bar, stat, seg, chips, PLUS, head, empty, toast, commit, save, render, go, modal, closeModal, form, confirmBox, openUrl, saveFile, importBackup, exportBackup, linkPhone, unpairPhone, pairedPhones, refreshRates, checkUpdates, showNews, novedades, call, isApp, BG_LIST, restoreMenu, loadBackup, startSync, GCAL, gcalConnect, gcalDisconnect, gcalSync } from './app.js';
 import { openJob, newJobForm, openConsumable, purchaseForm } from './v_studio.js';
 import { color, mono, icon, dueText, renderStyle, stylePicker, CARD_STYLES, styleIcon, carGo, deckAdvance, closeMenu } from './tarjetas.js';
 import { searchCatalog } from './catalogo.js';
@@ -473,6 +473,15 @@ function syncRows() {
     : 'Vincula una vez y cada gasto o pedido que agregues o cambies en uno aparece solo en el otro (mismo Wi-Fi).';
   return crow(phones.length ? 'Sincronizar con iPhone' : 'Vincular tu iPhone', help, `<button class="btn sm" data-act="link-pc">${phones.length ? 'Vincular otro' : 'Mostrar código'}</button>`) + rows;
 }
+function gcalRows() {
+  const st = GCAL.status;
+  if (!st) return '';
+  if (!st.configured) return crow('Google Calendar', 'Llega en la próxima actualización, con la clave de Google', '');
+  if (!st.connected) return crow('Google Calendar', 'Crea el calendario “Cuota” en tu Google con tus cobros, dibujos y tatuajes, y lo mantiene al día', '<button class="btn sm" data-act="gcal-connect">Conectar</button>');
+  const g = D().pc.gcal || {};
+  const line = GCAL.working ? 'Enviando…' : GCAL.error ? esc(GCAL.error) : g.lastSync ? `Al día · ${fDate(g.lastSync)}, ${fTime(g.lastSync)}` : 'Conectado';
+  return crow(`Google Calendar${st.email ? ' · ' + esc(st.email) : ''}`, line, `<div class="chips" style="flex-wrap:nowrap"><button class="btn sm ghost" data-act="gcal-sync" ${GCAL.working ? 'disabled' : ''}>Revisar todo</button><button class="btn sm ghost" data-act="gcal-off">Desconectar</button></div>`);
+}
 const newsHtml = items => `<ul class="news">${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
 function vConfig() {
   const d = D(), st = d.settings;
@@ -492,6 +501,7 @@ function vConfig() {
       ${crow('Exportar para el iPhone', 'El mismo formato; tu iPhone lo abre sin perder nada', '<button class="btn sm ghost" data-act="export">Exportar</button>')}
       ${crow('Exportar a Excel', 'Gastos, pagos, pedidos y consumibles en CSV', `<select aria-label="Qué exportar" data-act-change="csv" style="width:auto"><option value="">Elegir…</option><option value="subs">Gastos</option><option value="pays">Pagos</option><option value="jobs">Pedidos</option><option value="supplies">Consumibles</option></select>`)}
       ${crow('Respaldo automático', 'Una copia de cómo estaban tus datos antes del primer cambio de cada día (las últimas 10)', `<div class="chips" style="flex-wrap:nowrap"><button class="btn sm ghost" data-act="restore">Restaurar</button><button class="btn sm ghost" data-act="open-folder">Abrir carpeta</button></div>`)}
+      ${gcalRows()}
       ${crow('Cobros en tu calendario', 'Archivo .ics con los cobros de los próximos 12 meses para Outlook o Google Calendar, con aviso un día antes', '<button class="btn sm ghost" data-act="ics-all">Exportar</button>')}
       ${crow('Fotos del estudio', 'Referencias de los pedidos y tu portafolio, guardadas en esta PC', '<button class="btn sm ghost" data-act="photos-folder">Abrir carpeta</button>')}</section></div>
     <div class="row"><section class="p" style="flex:1 1 360px"><h2 class="h">Avisos de Windows</h2>
@@ -618,6 +628,9 @@ export const personalActions = {
   'saving-add': el => savingForm(el.dataset.v),
   'saving-del': el => confirmBox('¿Quitar este movimiento del ahorro?', () => { D().savings.entries = D().savings.entries.filter(e => e.id !== el.dataset.id); commit(); }, 'Quitar'),
   'saving-weekly': () => form({ title: 'Ahorro semanal fijo del trabajo', values: { w: D().savings.weeklyWork || 0 }, fields: [{ k: 'w', label: 'Cuánto apartas cada semana', type: 'money', help: 'Pon 0 para usar tu promedio real.' }], onSave: x => { D().savings.weeklyWork = Number(x.w) || 0; } }),
+  'gcal-connect': () => gcalConnect(),
+  'gcal-sync': () => gcalSync(true),
+  'gcal-off': () => confirmBox('Esta PC dejará de mandar cambios a Google Calendar. Los eventos que ya están en tu calendario “Cuota” se quedan.', () => gcalDisconnect(), 'Desconectar'),
   toggle: el => { setPath(el.dataset.path, !getPath(el.dataset.path)); commit(); },
   set: el => { setPath(el.dataset.path, el.dataset.v); commit(); },
   'rem-day': el => { const st = D().settings, n = Number(el.dataset.v); const days = st.reminderDays || []; st.reminderDays = days.includes(n) ? days.filter(x => x !== n) : [...days, n].sort((a, b) => b - a); commit(); },

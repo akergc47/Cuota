@@ -3,6 +3,7 @@ import * as C from './core.js';
 import * as Y from './sync.js';
 import { VIEWS, NAV } from './views.js';
 import * as N from './novedades.js';
+import * as G from './gcal.js';
 
 const tauri = window.__TAURI__?.core;
 const invoke = (cmd, args) => tauri ? tauri.invoke(cmd, args) : Promise.reject(new Error('sin Tauri'));
@@ -81,6 +82,7 @@ async function flush() {
   if (tauri) {
     try { await invoke('save_data', { json, day: C.dayKey(new Date()) }); } catch (e) { toast('No se pudo guardar: ' + e); }
   } else localStorage.setItem('cuota-data', json);
+  gcalSchedule();
 }
 // Al cerrar la ventana se guarda lo que faltara.
 window.addEventListener('beforeunload', () => { if (saveTimer) flush(); });
@@ -288,6 +290,63 @@ function applyBackup(raw, label) {
     toast('Respaldo cargado');
   }, 'Cargar respaldo');
 }
+// ---------- Google Calendar ----------
+// Manda cobros y pedidos al calendario «Cuota» de Google (ver gcal.js). Cada evento tiene un
+// identificador fijo: aunque el iPhone también esté conectado, nunca se repite.
+export const GCAL = { status: null, working: false, again: false, error: '', timer: null };
+const gcall = (method, url, body) => invoke('gcal_request', { method, url, body });
+export async function gcalStatus() {
+  if (!tauri) return;
+  try { GCAL.status = await invoke('gcal_status'); } catch { GCAL.status = null; }
+}
+export function gcalSchedule(delay = 2500) {
+  if (!GCAL.status?.connected || S.loadFailed) return;
+  clearTimeout(GCAL.timer);
+  GCAL.timer = setTimeout(() => gcalSync(), delay);
+}
+export async function gcalSync(full = false) {
+  if (!tauri || !GCAL.status?.connected || S.loadFailed) return 0;
+  if (GCAL.working) { GCAL.again = true; return 0; }
+  GCAL.working = true;
+  if (S.route === 'configuracion' && !document.querySelector('.modal')) render();
+  let n = 0;
+  const before = JSON.stringify(S.data.pc.gcal || {});
+  try {
+    Y.refresh(S.data, new Date());
+    n = await G.sync(S.data, gcall, { full });
+    GCAL.error = '';
+  } catch (e) {
+    GCAL.error = String(e?.message || e);
+    if (/Conecta tu cuenta|venció o se quitó/.test(GCAL.error)) await gcalStatus();
+  } finally {
+    GCAL.working = false;
+  }
+  if (JSON.stringify(S.data.pc.gcal || {}) !== before) save();
+  if (S.route === 'configuracion' && !document.querySelector('.modal')) render();
+  if (GCAL.again) { GCAL.again = false; gcalSchedule(500); }
+  return n;
+}
+export async function gcalConnect() {
+  if (!tauri) { toast('Disponible en la app de Windows'); return; }
+  toast('Se abrió tu navegador: entra con tu cuenta de Google y acepta los permisos');
+  try {
+    await invoke('gcal_connect');
+    await gcalStatus();
+    S.data.pc.gcal = { done: {} };
+    const n = await gcalSync(true);
+    toast(GCAL.error ? 'Conectado, pero: ' + GCAL.error : `Google Calendar conectado${n ? ` · ${n} eventos enviados` : ''}`);
+  } catch (e) { toast(String(e)); }
+  render();
+}
+export async function gcalDisconnect() {
+  try { await invoke('gcal_disconnect'); } catch {}
+  await gcalStatus();
+  S.data.pc.gcal = { done: {} };
+  save();
+  render();
+  toast('Google Calendar desconectado en esta PC');
+}
+
 // ---------- Sincronización con el iPhone (misma red Wi-Fi) ----------
 // La PC queda escuchando mientras Cuota está abierta. El iPhone vinculado pregunta cada
 // pocos segundos y, cuando algo cambió en cualquiera de los dos, se intercambian los cambios.
@@ -531,6 +590,8 @@ document.addEventListener('contextmenu', e => { if (!e.target.closest('input, te
   render();
   if (S.loadFailed) loadProblem(); else whatsNew();
   startSync();
+  gcalStatus().then(() => gcalSchedule(3000));
+  setInterval(() => gcalSchedule(0), 30 * 60_000);
   refreshRates();
   checkAlerts();
   setInterval(checkAlerts, 30 * 60_000);
