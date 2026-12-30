@@ -2,6 +2,8 @@
 import * as C from './core.js';
 import { S, pl, esc, money, money0, fDate, fTime, fRel, MESES, DIAS, cap, mesCorto, bar, stat, seg, chips, PLUS, head, empty, toast, commit, save, render, go, modal, closeModal, form, confirmBox, openUrl } from './app.js';
 import { monthsBack, hbars, salesCounts } from './v_personal.js';
+import { photoGrid, photoUrl, PH, releasePhotos } from './fotos.js';
+import { addJobToPortfolio, clientPortfolio } from './v_portafolio.js';
 
 const D = () => S.data;
 const P = () => S.data.studio.prices;
@@ -27,6 +29,7 @@ function jobCard(j) {
   const dt = j.stage === 'quote' ? 'Sin confirmar' : `${C.sameDay(when, new Date()) ? 'Hoy' : fDate(when)}${j.kind === 'tattoo' ? ' · ' + fTime(when) : ''}`;
   return `<button class="job" data-act="job" data-id="${j.id}"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 6px"><span style="font-size:11px;font-weight:700;color:${kc}">${kl}${j.style ? ' · ' + esc(j.style) : ''}</span><span class="s"${C.jobOverdue(j) ? ' style="color:var(--bad)"' : ''}>${dt}</span></div>
     <div class="b" style="font-size:13px">${esc(C.jobTitle(j))}</div><p class="s">${esc(j.client || 'Cliente')} · ${esc(C.CHANNELS[j.channel] || '')}</p>
+    ${j.pcPhotos?.length ? `<span class="jthumbs">${j.pcPhotos.slice(0, 3).map(n => `<img src="${esc(photoUrl(n, true))}" alt="" loading="lazy" onerror="this.remove()">`).join('')}${j.pcPhotos.length > 3 ? `<small>+${j.pcPhotos.length - 3}</small>` : ''}</span>` : ''}
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px;font-size:12px"><b>${money0(j.total)}</b><span class="s">${pct}% pagado</span></div>${bar(pct, pct === 100 ? 'var(--ok)' : '')}</button>`;
 }
 function quickQuote() {
@@ -140,7 +143,7 @@ function jobForm(j, isNew) {
       C.saveJob(D().studio, nj);
       toast(isNew ? 'Pedido guardado' : 'Cambios guardados');
     },
-    onDelete: isNew ? null : () => { const s = D().studio; const old = jobById(j.id); if (old?.delivered && old.frameID) { const f = s.frames.find(f => f.id === old.frameID); if (f) f.quantity += 1; } s.jobs = s.jobs.filter(z => z.id !== j.id); closeModal(); toast('Pedido eliminado'); },
+    onDelete: isNew ? null : () => { const s = D().studio; const old = jobById(j.id); if (old?.delivered && old.frameID) { const f = s.frames.find(f => f.id === old.frameID); if (f) f.quantity += 1; } s.jobs = s.jobs.filter(z => z.id !== j.id); releasePhotos(old?.pcPhotos); closeModal(); toast('Pedido eliminado'); },
   });
 }
 export function openJob(id) {
@@ -153,8 +156,17 @@ export function openJob(id) {
     ${(j.lines || []).length ? `<div><p class="k" style="margin-bottom:6px">Cotización</p>${j.lines.map(l => `<div class="line" style="padding:6px 0"><span class="grow">${esc(l.label)}</span><b>${l.amount == null ? '' : (l.extra ? '+' : '') + money0(l.amount)}</b></div>`).join('')}</div>` : ''}
     <div><p class="k" style="margin-bottom:6px">Pagos</p>${pays.map(p => `<div class="line" style="padding:6px 0"><span class="grow">${p.kind === 'deposit' ? 'Anticipo' : p.kind === 'final' ? 'Liquidación' : 'Pago'} · ${fDate(p.date)}</span><b>${money(p.amount)}</b><button class="link" data-act="jpay-del" data-id="${j.id}" data-p="${p.id}">Quitar</button></div>`).join('') || '<p class="s">Sin pagos todavía.</p>'}</div>
     ${j.notes ? `<p class="s" style="white-space:pre-wrap">${esc(j.notes)}</p>` : ''}
-    <div class="foot">${contactBtn(c, false)}<button class="btn ghost" data-act="job-reminder" data-id="${j.id}">Copiar recordatorio</button><button class="btn ghost" data-act="job-edit" data-id="${j.id}">Editar</button>${C.remaining(j) > 0 ? `<button class="btn" data-act="jpay-new" data-id="${j.id}">Registrar pago</button>` : ''}</div>`, { wide: true });
+    <div><p class="k" style="margin-bottom:8px">Fotos de referencia</p>${photoGrid(j.pcPhotos, { target: 'job', id: j.id, label: 'Agregar fotos de referencia', iphone: (j.photos || []).length })}</div>
+    <div class="foot">${contactBtn(c, false)}<button class="btn ghost" data-act="job-reminder" data-id="${j.id}">Copiar recordatorio</button>${j.stage === 'ready' || j.stage === 'delivered' ? `<button class="btn ghost" data-act="job-portfolio" data-id="${j.id}">${(D().pc.portfolio || []).some(p => p.jobId === j.id) ? 'Ver en portafolio' : 'Agregar al portafolio'}</button>` : ''}<button class="btn ghost" data-act="job-edit" data-id="${j.id}">Editar</button>${C.remaining(j) > 0 ? `<button class="btn" data-act="jpay-new" data-id="${j.id}">Registrar pago</button>` : ''}</div>`, { wide: true });
 }
+// Fotos de referencia de cada pedido (solo en la PC; las del iPhone se quedan allá).
+PH.job = {
+  get: id => jobById(id)?.pcPhotos || [],
+  title: id => { const j = jobById(id); return j ? `${C.jobTitle(j)} · ${j.client || 'Cliente'}` : ''; },
+  add: (id, names) => { const j = jobById(id); if (!j) return; j.pcPhotos = [...(j.pcPhotos || []), ...names]; save(); render(); if (document.querySelector('.modal')) openJob(id); toast(pl(names.length, 'foto agregada', 'fotos agregadas')); },
+  remove: (id, name) => confirmBox('¿Quitar esta foto de referencia?', () => { const j = jobById(id); if (!j) return; j.pcPhotos = j.pcPhotos.filter(n => n !== name); save(); releasePhotos([name]); render(); openJob(id); }, 'Quitar'),
+};
+
 function jobPayForm(j) {
   form({
     title: `Pago de ${esc(C.jobTitle(j))}`, values: { amount: C.received(j) === 0 ? Math.round(j.total / 2) : C.remaining(j), date: C.dayKey(new Date()), kind: C.received(j) === 0 ? 'deposit' : 'final' },
@@ -227,6 +239,7 @@ function vClientes() {
       ${sel.notes ? `<div><p class="k" style="margin-bottom:6px">Notas</p><p style="margin:0;font-size:13px;color:#D4D4D8;white-space:pre-wrap">${esc(sel.notes)}</p></div>` : ''}
       ${cur ? `<div><p class="k" style="margin-bottom:10px">Seguimiento · ${esc(C.jobTitle(cur))}</p>${steps}</div>` : ''}
       ${st.jobs.length ? `<div><p class="k" style="margin-bottom:6px">Historial</p>${[...st.jobs].sort((a, b) => C.parse(b.date) - C.parse(a.date)).map(j => `<button class="line" data-act="job" data-id="${j.id}" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;color:inherit;cursor:pointer;text-align:left"><span class="grow ell">${esc(C.jobTitle(j))}</span><span class="s">${fDate(j.date)}</span><span class="tag" style="background:#ffffff14">${stageLabel(j.stage)}</span><b>${money0(j.total)}</b></button>`).join('')}</div>` : ''}
+      ${(() => { const pf = clientPortfolio(sel.id); return pf.length ? `<div><p class="k" style="margin-bottom:6px">En tu portafolio</p><div class="chips">${pf.map(p => `<button class="pfmini" data-act="pf-open" data-id="${p.id}" title="${esc(p.title)}"><img src="${esc(photoUrl(p.photos[0], true))}" alt="${esc(p.title)}" loading="lazy"></button>`).join('')}</div></div>` : ''; })()}
       <div class="chips">${contactBtn(sel)}<button class="btn sm ghost" data-act="job-new" data-client="${sel.id}">${PLUS}Nuevo pedido</button></div></section>`;
   }
   return head('Estudio', 'Clientes', `<button class="btn ghost" data-act="clients-csv">Exportar a Excel</button><button class="btn" data-act="client-new">${PLUS}Nuevo cliente</button>`) + `<div class="row">${table}${detail}</div>`;
@@ -260,7 +273,7 @@ function vCobros() {
   const tag = j => { if (C.fullyPaid(j)) return ['Pagado', 'var(--ok)']; if (C.jobOverdue(j)) return ['Atrasado', 'var(--bad)']; if (j.stage === 'quote') return ['Sin anticipo', '#FFC069']; if (C.sameDay(C.parse(j.date), now)) return [j.kind === 'tattoo' ? 'Cita hoy' : 'Entrega hoy', 'var(--sky)']; return ['Próximo', 'var(--warn)']; };
   const rows = list.map(j => { const [t, c] = tag(j); return `<tr class="click" data-act="job" data-id="${j.id}"><th scope="row">${esc(C.jobTitle(j))}</th><td>${esc(j.client || '')}</td><td class="r">${money0(j.total)}</td><td class="r">${money0(C.received(j))}</td><td class="r b">${money0(C.remaining(j))}</td><td>${fDate(j.date)}</td><td><span class="tag" style="background:color-mix(in srgb, ${c} 18%, transparent);color:${c}">${t}</span></td></tr>`; }).join('');
   const open = d.studio.jobs.filter(j => C.remaining(j) > 0).sort((a, b) => C.parse(a.date) - C.parse(b.date));
-  const pj = jobById(S.ui.cobJob) || open[0];
+  const pj = open.find(j => j.id === S.ui.cobJob) || open[0];
   const pay = `<section class="p stack" style="flex:1 1 280px;align-self:flex-start"><h2 class="h">Registrar pago</h2>
     ${open.length ? `<label class="f">Pedido<select data-act-change="cob-job">${open.map(j => `<option value="${j.id}" ${pj && j.id === pj.id ? 'selected' : ''}>${esc(C.jobTitle(j))} · ${esc(j.client || '')}</option>`).join('')}</select></label>
       <p class="s">Total ${money(pj.total)} · recibido ${money(C.received(pj))} · faltan ${money(C.remaining(pj))}</p>
@@ -450,6 +463,7 @@ export const studioActions = {
   'job-edit': el => { closeModal(); jobForm(structuredClone(jobById(el.dataset.id)), false); },
   'job-stage': el => { const j = { ...jobById(el.dataset.id) }; j.payments = [...j.payments]; j.stage = el.dataset.v; j.delivered = j.stage === 'delivered'; if (j.delivered && !j.deliveredDate) j.deliveredDate = C.iso(new Date()); if (!j.delivered) delete j.deliveredDate; C.saveJob(D().studio, j); save(); render(); openJob(j.id); },
   'jpay-new': el => { closeModal(); jobPayForm(jobById(el.dataset.id)); },
+  'job-portfolio': el => { const j = jobById(el.dataset.id); if (j) { closeModal(); addJobToPortfolio(j); } },
   'jpay-del': el => { const j = jobById(el.dataset.id); j.payments = j.payments.filter(p => p.id !== el.dataset.p); save(); render(); openJob(j.id); },
   'job-reminder': el => copyText(reminderText(jobById(el.dataset.id)), 'Recordatorio copiado; pégalo en el chat del cliente'),
   'qq-save': () => { const q = S.ui.qq; newJobForm({ kind: q.kind, faces: Number(q.faces), color: q.color === true || q.color === 'true', size: Number(q.size), hours: Number(q.hours), addSomething: q.add, removeSomething: q.rem, improve: q.imp, date: C.iso(C.noon(C.addDays(new Date(), Number(q.days)))) }); },

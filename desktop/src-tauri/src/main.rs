@@ -6,67 +6,106 @@ mod link;
 mod update;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
 
 const DATA_FILE: &str = "cuota-data.json";
+/// Fotos de referencia y del portafolio (mismo nombre de carpeta que en el iPhone).
+const PHOTOS_DIR: &str = "Estudio";
+const BACKUPS_DIR: &str = "Respaldos";
 
-/// Carpeta de datos. La versión portable guarda todo junto al .exe.
-fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    if let Ok(exe) = std::env::current_exe() {
-        let name = exe.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-        if name.contains("portable") {
-            if let Some(dir) = exe.parent() {
-                let d = dir.join("CuotaDatos");
-                fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-                return Ok(d);
-            }
-        }
+/// La versión portable guarda todo junto al .exe: se reconoce por el nombre o porque
+/// ya existe su carpeta CuotaDatos (así no se pierden los datos si le cambias el nombre al .exe).
+fn portable_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let name = exe.file_name()?.to_string_lossy().to_lowercase();
+    let d = dir.join("CuotaDatos");
+    if name.contains("portable") || d.is_dir() {
+        Some(d)
+    } else {
+        None
     }
-    let d = app.path().app_data_dir().map_err(|e| e.to_string())?;
+}
+
+/// Carpeta de datos.
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let d = match portable_dir() {
+        Some(d) => d,
+        None => app.path().app_data_dir().map_err(|e| e.to_string())?,
+    };
     fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     Ok(d)
 }
 
+fn photos_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let d = data_dir(app)?.join(PHOTOS_DIR);
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d)
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
 #[tauri::command]
 fn load_data(app: AppHandle) -> Result<String, String> {
-    let path = data_dir(&app)?.join(DATA_FILE);
+    let dir = data_dir(&app)?;
+    let path = dir.join(DATA_FILE);
     match fs::read_to_string(&path) {
-        Ok(s) => Ok(s),
+        Ok(s) => {
+            // Si el archivo está dañado se guarda una copia aparte antes de que la app escriba encima.
+            if serde_json::from_str::<serde_json::Value>(&s).is_err() {
+                let folder = dir.join(BACKUPS_DIR);
+                let _ = fs::create_dir_all(&folder);
+                let _ = fs::copy(&path, folder.join(format!("cuota-danado-{}.json", now_secs())));
+            }
+            Ok(s)
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
         Err(e) => Err(e.to_string()),
     }
 }
 
+fn valid_day(day: &str) -> bool {
+    day.len() == 10 && day.chars().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() })
+}
+
 #[tauri::command]
-fn save_data(app: AppHandle, json: String) -> Result<(), String> {
+fn save_data(app: AppHandle, json: String, day: Option<String>) -> Result<(), String> {
     // Nunca guardar algo que no sea JSON válido.
     serde_json::from_str::<serde_json::Value>(&json).map_err(|e| e.to_string())?;
     let dir = data_dir(&app)?;
     let path = dir.join(DATA_FILE);
+    if let Some(day) = day.filter(|d| valid_day(d)) {
+        backup(&dir, &path, &day);
+    }
     let tmp = dir.join(format!("{DATA_FILE}.tmp"));
     fs::write(&tmp, &json).map_err(|e| e.to_string())?;
     fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
-    backup(&dir, &json);
     Ok(())
 }
 
-/// Una copia al día como máximo; se conservan las 10 más recientes.
-fn backup(dir: &PathBuf, json: &str) {
-    let folder = dir.join("Respaldos");
-    if fs::create_dir_all(&folder).is_err() {
+/// Antes del primer cambio de cada día se guarda una copia de cómo estaban los datos.
+/// Se conservan las 10 más recientes.
+fn backup(dir: &Path, data: &Path, day: &str) {
+    let folder = dir.join(BACKUPS_DIR);
+    let file = folder.join(format!("cuota-{day}.json"));
+    if file.exists() || !data.exists() || fs::create_dir_all(&folder).is_err() {
         return;
     }
-    let stamp = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let file = folder.join(format!("cuota-{stamp}.json"));
-    let _ = fs::write(&file, json);
+    if fs::copy(data, &file).is_err() {
+        return;
+    }
     if let Ok(entries) = fs::read_dir(&folder) {
         let mut names: Vec<PathBuf> = entries
             .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().map(|x| x == "json").unwrap_or(false))
+            .filter(|p| {
+                let n = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                n.len() == 21 && n.starts_with("cuota-") && n.ends_with(".json") && valid_day(&n[6..16])
+            })
             .collect();
         names.sort();
         while names.len() > 10 {
@@ -74,6 +113,52 @@ fn backup(dir: &PathBuf, json: &str) {
             let _ = fs::remove_file(old);
         }
     }
+}
+
+#[derive(serde::Serialize)]
+struct BackupInfo {
+    name: String,
+    size: u64,
+    modified: u64,
+}
+
+/// Los respaldos automáticos, del más nuevo al más viejo.
+#[tauri::command]
+fn list_backups(app: AppHandle) -> Result<Vec<BackupInfo>, String> {
+    let folder = data_dir(&app)?.join(BACKUPS_DIR);
+    let mut out: Vec<BackupInfo> = fs::read_dir(&folder)
+        .map(|it| {
+            it.filter_map(|e| e.ok())
+                .filter_map(|e| {
+                    let name = e.file_name().to_string_lossy().to_string();
+                    let meta = e.metadata().ok()?;
+                    if !name.ends_with(".json") || !meta.is_file() {
+                        return None;
+                    }
+                    let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+                    Some(BackupInfo { name, size: meta.len(), modified })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_by(|a, b| b.modified.cmp(&a.modified));
+    Ok(out)
+}
+
+fn safe_name(name: &str, ext: &str) -> bool {
+    !name.is_empty()
+        && name.len() < 90
+        && name.ends_with(ext)
+        && !name.contains("..")
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+}
+
+#[tauri::command]
+fn read_backup(app: AppHandle, name: String) -> Result<String, String> {
+    if !safe_name(&name, ".json") {
+        return Err("Ese respaldo no existe".into());
+    }
+    fs::read_to_string(data_dir(&app)?.join(BACKUPS_DIR).join(name)).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -85,22 +170,6 @@ fn data_folder(app: AppHandle) -> Result<String, String> {
 fn open_data_folder(app: AppHandle) -> Result<(), String> {
     let dir = data_dir(&app)?;
     open::that(dir).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn pick_json() -> Result<Option<String>, String> {
-    let file = rfd::AsyncFileDialog::new()
-        .set_title("Elige el respaldo de Cuota")
-        .add_filter("Respaldo de Cuota", &["json"])
-        .pick_file()
-        .await;
-    match file {
-        Some(f) => {
-            let bytes = f.read().await;
-            String::from_utf8(bytes).map(Some).map_err(|e| e.to_string())
-        }
-        None => Ok(None),
-    }
 }
 
 #[tauri::command]
@@ -126,6 +195,175 @@ async fn save_file(name: String, content: String, bom: bool) -> Result<bool, Str
     }
 }
 
+// ---------- Fotos de referencia y portafolio ----------
+
+/// Base64 estándar a bytes (las fotos llegan así desde la interfaz, ya reducidas a JPEG).
+fn from_base64(text: &str) -> Result<Vec<u8>, String> {
+    let text = text.split_once("base64,").map(|x| x.1).unwrap_or(text);
+    let val = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for &c in text.as_bytes() {
+        if c == b'=' || c.is_ascii_whitespace() {
+            continue;
+        }
+        let v = val(c).ok_or("La foto no llegó completa")?;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Ok(out)
+}
+
+fn photo_id() -> Result<String, String> {
+    let mut b = [0u8; 16];
+    getrandom::getrandom(&mut b).map_err(|e| e.to_string())?;
+    Ok(b.iter().map(|x| format!("{x:02X}")).collect())
+}
+
+fn mini_name(name: &str) -> String {
+    format!("{}-mini.jpg", name.trim_end_matches(".jpg"))
+}
+
+/// Guarda una foto (y su miniatura) y devuelve su nombre.
+#[tauri::command]
+fn photo_save(app: AppHandle, data: String, mini: String) -> Result<String, String> {
+    let full = from_base64(&data)?;
+    let small = from_base64(&mini)?;
+    if !full.starts_with(&[0xFF, 0xD8]) || !small.starts_with(&[0xFF, 0xD8]) {
+        return Err("Ese archivo no es una imagen".into());
+    }
+    let dir = photos_dir(&app)?;
+    let name = format!("{}.jpg", photo_id()?);
+    fs::write(dir.join(&name), &full).map_err(|e| e.to_string())?;
+    fs::write(dir.join(mini_name(&name)), &small).map_err(|e| e.to_string())?;
+    Ok(name)
+}
+
+#[tauri::command]
+fn photo_delete(app: AppHandle, names: Vec<String>) -> Result<(), String> {
+    let dir = photos_dir(&app)?;
+    for n in names.iter().filter(|n| safe_name(n, ".jpg")) {
+        let _ = fs::remove_file(dir.join(n));
+        let _ = fs::remove_file(dir.join(mini_name(n)));
+    }
+    Ok(())
+}
+
+/// Abre la foto en el visor de Windows (para tenerla en otra pantalla mientras dibujas).
+#[tauri::command]
+fn photo_open(app: AppHandle, name: String) -> Result<(), String> {
+    if !safe_name(&name, ".jpg") {
+        return Err("Esa foto no existe".into());
+    }
+    let path = photos_dir(&app)?.join(name);
+    if !path.exists() {
+        return Err("Esa foto no está en esta PC".into());
+    }
+    open::that(path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn photos_folder(app: AppHandle) -> Result<(), String> {
+    open::that(photos_dir(&app)?).map_err(|e| e.to_string())
+}
+
+/// Sirve las fotos a la interfaz por foto://… (http://foto.localhost/… en Windows).
+fn serve_photo(app: &AppHandle, path: &str) -> tauri::http::Response<Vec<u8>> {
+    let name = path.trim_start_matches('/');
+    let file = if safe_name(name, ".jpg") { photos_dir(app).ok().map(|d| d.join(name)) } else { None };
+    match file.and_then(|f| fs::read(f).ok()) {
+        Some(bytes) => tauri::http::Response::builder()
+            .header("Content-Type", "image/jpeg")
+            .header("Cache-Control", "max-age=31536000, immutable")
+            .header("Access-Control-Allow-Origin", "*")
+            .body(bytes)
+            .unwrap_or_default(),
+        None => tauri::http::Response::builder().status(404).body(Vec::new()).unwrap_or_default(),
+    }
+}
+
+// ---------- Iniciar con Windows ----------
+
+#[cfg(windows)]
+mod autostart {
+    use winreg::enums::{RegType, HKEY_CURRENT_USER, KEY_SET_VALUE};
+    use winreg::{RegKey, RegValue};
+    const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    const NAME: &str = "Cuota";
+
+    fn command() -> Result<String, String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        Ok(format!("\"{}\" --inicio", exe.display()))
+    }
+
+    fn registered(hk: &RegKey) -> bool {
+        hk.open_subkey(RUN).and_then(|k| k.get_value::<String, _>(NAME)).is_ok()
+    }
+
+    /// El Administrador de tareas puede desactivarla aparte (primer byte impar).
+    fn approved(hk: &RegKey) -> bool {
+        match hk.open_subkey(APPROVED).and_then(|k| k.get_raw_value(NAME)) {
+            Ok(v) => v.bytes.first().map(|b| b & 1 == 0).unwrap_or(true),
+            Err(_) => true,
+        }
+    }
+
+    pub fn is_enabled() -> bool {
+        let hk = RegKey::predef(HKEY_CURRENT_USER);
+        registered(&hk) && approved(&hk)
+    }
+
+    pub fn set(enabled: bool) -> Result<bool, String> {
+        let hk = RegKey::predef(HKEY_CURRENT_USER);
+        if enabled {
+            let (run, _) = hk.create_subkey(RUN).map_err(|e| e.to_string())?;
+            run.set_value(NAME, &command()?).map_err(|e| e.to_string())?;
+            if let Ok(k) = hk.open_subkey_with_flags(APPROVED, KEY_SET_VALUE) {
+                let _ = k.set_raw_value(NAME, &RegValue { vtype: RegType::REG_BINARY, bytes: vec![2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
+            }
+        } else if let Ok(run) = hk.open_subkey_with_flags(RUN, KEY_SET_VALUE) {
+            let _ = run.delete_value(NAME);
+        }
+        Ok(is_enabled())
+    }
+
+    /// Si está activada, la deja apuntando a este .exe (por si se movió la portable).
+    pub fn refresh() {
+        let hk = RegKey::predef(HKEY_CURRENT_USER);
+        if registered(&hk) {
+            if let (Ok(run), Ok(cmd)) = (hk.open_subkey_with_flags(RUN, KEY_SET_VALUE), command()) {
+                let _ = run.set_value(NAME, &cmd);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod autostart {
+    pub fn is_enabled() -> bool {
+        false
+    }
+    pub fn set(_enabled: bool) -> Result<bool, String> {
+        Err("Solo en Windows".into())
+    }
+    pub fn refresh() {}
+}
+
 /// Solo abre direcciones web, nunca archivos ni programas.
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
@@ -147,19 +385,13 @@ fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
-    let launcher = app.autolaunch();
-    if enabled {
-        launcher.enable().map_err(|e| e.to_string())?;
-    } else {
-        launcher.disable().map_err(|e| e.to_string())?;
-    }
-    launcher.is_enabled().map_err(|e| e.to_string())
+fn set_autostart(enabled: bool) -> Result<bool, String> {
+    autostart::set(enabled)
 }
 
 #[tauri::command]
-fn get_autostart(app: AppHandle) -> bool {
-    app.autolaunch().is_enabled().unwrap_or(false)
+fn get_autostart() -> bool {
+    autostart::is_enabled()
 }
 
 #[tauri::command]
@@ -212,21 +444,34 @@ fn main() {
     if let Ok(exe) = std::env::current_exe() {
         std::thread::spawn(move || update::cleanup(&exe, std::time::Duration::from_secs(30)));
     }
+    let started_by_windows = args.iter().any(|a| a == "--inicio");
+    std::thread::spawn(autostart::refresh);
     tauri::Builder::default()
         .manage(link::LinkState::default())
         .manage(UpdateState::default())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
-        ))
+        .register_uri_scheme_protocol("foto", |ctx, req| serve_photo(ctx.app_handle(), req.uri().path()))
+        .setup(move |app| {
+            // Al prender la PC abre minimizada: solo está para mandar los avisos.
+            if started_by_windows {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.minimize();
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             load_data,
             save_data,
+            list_backups,
+            read_backup,
             data_folder,
             open_data_folder,
-            pick_json,
             save_file,
+            photo_save,
+            photo_delete,
+            photo_open,
+            photos_folder,
             open_url,
             notify,
             set_autostart,

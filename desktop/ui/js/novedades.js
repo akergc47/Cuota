@@ -8,6 +8,20 @@ export const NOVEDADES = [
   {
     version: '__VERSION__',
     cambios: [
+      'Fotos de referencia en cada pedido: agrégalas con el botón, arrastrándolas desde una carpeta o con Ctrl+V, y ábrelas en grande o en el visor de Windows mientras dibujas.',
+      'Portafolio nuevo en Estudio: tus dibujos y tatuajes terminados con fotos, estilo y etiquetas, destacados y un modo Presentar para enseñarlos a tus clientes.',
+      'Los 9 estilos del iPhone para ver tus gastos: Baraja, Cartera, Lista, Compacta, Cuadrícula, Barras, Mosaico, Línea de tiempo y Mazo. Se elige en Gastos o en Configuración y se recuerda.',
+      'Clic derecho en un gasto: marcar como pagado, deshacer el último pago, pausar, cancelar, cuánto lo usas, duplicar o eliminar.',
+      'Como en el iPhone: catálogo de más de 100 servicios al agregar, registrar ajustes para gastar menos, cambios de precio, total pagado, recordar a quien comparte contigo por WhatsApp y dividir en partes iguales.',
+      'Estadísticas de gastos: presupuesto mensual, gasto por método de pago, los 5 más caros y los que subieron de precio. Exporta tus cobros al calendario (.ics).',
+      'Avisos: fin de las pruebas gratis, los vencidos se recuerdan cada día y un resumen de la semana los lunes. Al iniciar con Windows, Cuota abre minimizada.',
+      'Respaldos más seguros: la copia del día guarda cómo estaban tus datos antes del primer cambio, puedes restaurar cualquiera desde Configuración y, si el archivo se daña, ya no se reemplaza por uno vacío.',
+      'La app pesa cerca de un 30 % menos y las tarjetas de colores claros ahora se leen con texto oscuro.',
+    ],
+  },
+  {
+    version: '1.0.5',
+    cambios: [
       'Sincronización con el iPhone: vincúlalo una vez con el código QR y cada gasto, pago, dibujo o tatuaje que agregues, cambies o borres en uno aparece solo en el otro.',
       'Funciona mientras Cuota está abierta en la PC y los dos están en el mismo Wi-Fi. Si cambias lo mismo en los dos, se queda el cambio más reciente.',
       'Necesitas Cuota 1.1.23 o más nueva en el iPhone.',

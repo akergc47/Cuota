@@ -8,7 +8,7 @@
 //
 // El iPhone es el que llama: la PC solo responde. La lógica es pura para poder probarla con node.
 
-import { iso, normSub, normJob, linkClients, DEFAULT_PRICES, uuid } from './core.js';
+import { iso, normSub, normJob, linkClients, DEFAULT_PRICES, uuid, keepPcFields } from './core.js';
 
 export const FORMAT = 'cuota-sync-2';
 /// Fecha que reciben los registros que ya existían al estrenar la sincronización.
@@ -137,8 +137,8 @@ export function apply(d, items, now = new Date()) {
       const i = findIndex(d.studio.jobs, id);
       const old = i >= 0 ? d.studio.jobs[i] : null;
       const j = { ...data };
-      // Etapa, estilo, materiales y cliente solo existen en la PC.
-      if (old) for (const f of ['stage', 'style', 'materials', 'clientId']) if (j[f] == null && old[f] != null) j[f] = old[f];
+      // Etapa, estilo, materiales, cliente y fotos de la PC solo existen en la PC.
+      keepPcFields(j, old);
       if (j.delivered) j.stage = 'delivered';
       else if (j.stage === 'delivered') delete j.stage;
       normJob(j);

@@ -166,5 +166,14 @@ sync(pc, ph, T(130));
 const strip = s => { const x = { ...s }; delete x.business; return Y.stable(x); };
 eq(pc.subscriptions.map(strip).sort(), ph.data.subscriptions.map(s => Y.stable(C.normSub({ ...s }))).map(x => x).sort().map(x => strip(JSON.parse(x))), 'PC e iPhone terminan iguales');
 
+// Fotos de la PC: el iPhone devuelve el pedido sin ellas y la PC las conserva.
+{
+  const pc = C.normalize({ studio: { jobs: [{ id: 'F1', kind: 'tattoo', total: 900, pcPhotos: ['REF.jpg'] }] } });
+  Y.refresh(pc, T(1));
+  const sent = JSON.parse(JSON.stringify(Y.payload(pc).find(x => x.id === 'j:F1').data));
+  delete sent.pcPhotos; sent.total = 950;
+  Y.apply(pc, [{ id: 'j:F1', at: Y.stamp(T(30)), data: sent }], T(31));
+  eq([pc.studio.jobs[0].total, pc.studio.jobs[0].pcPhotos], [950, ['REF.jpg']], 'sincronizar conserva las fotos de la PC');
+}
 if (fails) { console.log(`\n${fails} pruebas fallaron`); process.exit(1); }
 console.log('\nTodas las pruebas de sincronización pasaron');

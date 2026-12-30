@@ -74,22 +74,57 @@ export function save() {
 }
 async function flush() {
   clearTimeout(saveTimer);
+  // Si tus datos no se pudieron leer, no se escribe encima hasta que elijas qué hacer.
+  if (S.loadFailed) return;
   Y.refresh(S.data, new Date());   // fecha los gastos y pedidos que cambiaron, para el iPhone
   const json = JSON.stringify(S.data);
   if (tauri) {
-    try { await invoke('save_data', { json }); } catch (e) { toast('No se pudo guardar: ' + e); }
+    try { await invoke('save_data', { json, day: C.dayKey(new Date()) }); } catch (e) { toast('No se pudo guardar: ' + e); }
   } else localStorage.setItem('cuota-data', json);
 }
+// Al cerrar la ventana se guarda lo que faltara.
+window.addEventListener('beforeunload', () => { if (saveTimer) flush(); });
 export function commit() { save(); render(); }
 
 async function load() {
-  let raw = '';
-  try { raw = tauri ? await invoke('load_data') : (localStorage.getItem('cuota-data') || ''); } catch (e) { toast('No se pudieron leer tus datos'); }
+  let raw = '', readError = '';
+  try { raw = tauri ? await invoke('load_data') : (localStorage.getItem('cuota-data') || ''); } catch (e) { readError = String(e); }
   S.hadFile = !!raw;
+  S.data = C.emptyData();
   if (raw) {
-    try { S.data = C.normalize(JSON.parse(raw)); } catch { S.data = C.emptyData(); toast('Tus datos no se pudieron leer; se guardó una copia en Respaldos'); }
-  } else S.data = C.emptyData();
+    try { S.data = C.normalize(JSON.parse(raw)); } catch { S.loadFailed = 'damaged'; }
+  } else if (readError) S.loadFailed = readError;
   try { S.version = tauri ? await invoke('app_version') : S.version; } catch {}
+}
+/// Tus datos no se pudieron leer: no se toca el archivo hasta que elijas.
+async function loadProblem() {
+  const list = await backupList();
+  const why = S.loadFailed === 'damaged' ? 'El archivo de tus datos está dañado. Se guardó una copia aparte en la carpeta Respaldos.' : `Windows no dejó leer el archivo de tus datos (${esc(S.loadFailed)}).`;
+  modal(`<h2>No se pudieron leer tus datos</h2><p style="margin:0">${why}</p><p class="s">Mientras no elijas, Cuota no guarda nada para no escribir encima.</p>
+    ${list.length ? `<p class="k">Respaldos automáticos</p><div class="stack" style="gap:6px">${list.slice(0, 6).map(b => `<button class="line" data-act="backup-load" data-v="${esc(b.name)}" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;color:inherit;cursor:pointer;text-align:left"><span class="grow b">${esc(backupLabel(b))}</span><span class="s">${(b.size / 1024).toFixed(0)} KB</span><span class="link">Restaurar</span></button>`).join('')}</div>` : '<p class="s">No hay respaldos automáticos todavía.</p>'}
+    <div class="foot"><button class="btn ghost" data-act="open-folder">Abrir carpeta</button><button class="btn danger" data-act="start-empty">Empezar de cero</button></div>`);
+}
+export async function backupList() {
+  if (!tauri) return [];
+  try { return await invoke('list_backups'); } catch { return []; }
+}
+export function backupLabel(b) {
+  const m = /^cuota-(\d{4}-\d{2}-\d{2})\.json$/.exec(b.name);
+  if (m) return `Copia del ${fDate(C.fromKey(m[1]))} ${C.fromKey(m[1]).getFullYear()}`;
+  if (/^cuota-danado/.test(b.name)) return `Archivo dañado (${fDate(new Date(b.modified * 1000))})`;
+  return b.name;
+}
+/// Lista de respaldos automáticos para restaurar uno.
+export async function restoreMenu() {
+  const list = await backupList();
+  modal(`<h2>Restaurar un respaldo</h2><p class="s">Cuota guarda una copia de cómo estaban tus datos antes del primer cambio de cada día (las últimas 10).</p>
+    ${list.length ? `<div class="stack" style="gap:6px">${list.map(b => `<button class="line" data-act="backup-load" data-v="${esc(b.name)}" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;color:inherit;cursor:pointer;text-align:left"><span class="grow b">${esc(backupLabel(b))}</span><span class="s">${(b.size / 1024).toFixed(0)} KB</span><span class="link">Restaurar</span></button>`).join('')}</div>` : '<p class="s">Todavía no hay respaldos. Se crea el primero cuando cambias algo.</p>'}
+    <div class="foot"><button class="btn ghost" data-act="open-folder">Abrir carpeta</button><button class="btn" data-act="close">Cerrar</button></div>`);
+}
+export async function loadBackup(name) {
+  let raw;
+  try { raw = await invoke('read_backup', { name }); } catch (e) { toast(String(e)); return; }
+  applyBackup(raw, backupLabel({ name, modified: Date.now() / 1000 }));
 }
 
 // ---------- Pintar ----------
@@ -115,8 +150,17 @@ function sidebar() {
 const BGS = {
   system: null, midnight: ['#0B1026', '#1B1F4B', '#2A1B3D'], aurora: ['#0F2027', '#1D5C63', '#3FA796'], sunset: ['#3A1C71', '#D76D77', '#FFAF7B'],
   ocean: ['#0F2B46', '#1565C0', '#4FC3F7'], forest: ['#0B1F14', '#1E4D2B', '#4C8C4A'], graphite: ['#141414', '#232526', '#414345'],
+  // En la PC todo es oscuro: Caramelo es la versión oscura del fondo claro del iPhone.
   candy: ['#2A1F3D', '#3B2A55', '#4A3A6E'], mesh: ['#5B2A86', '#1B98E0', '#F45B69'],
 };
+/// Fondo de una tarjeta según el acabado elegido (Sólido, Degradado o Vidrio, como en el iPhone).
+export function cardBg(hex) {
+  const c = /^#[0-9a-f]{6}/i.test(hex || '') ? hex.slice(0, 7) : '#7C5CFF';
+  const surf = S.data.settings.surface || 'gradient';
+  if (surf === 'solid') return `background:${c};color:${C.textOn(c)}`;
+  if (surf === 'glass') return `background:linear-gradient(135deg, ${c}55, ${c}22);color:#fff;border:1px solid ${c}66;backdrop-filter:blur(14px)`;
+  return `background:linear-gradient(135deg, ${c}F2, ${shade(c, .72)});color:${C.textOn(c)}`;
+}
 export const BG_LIST = BGS;
 function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = n >> 8 & 255, b = n & 255;
@@ -131,11 +175,14 @@ function applyTheme() {
   const bg = BGS[st.background];
   if (bg) { document.body.classList.add('bg-gradient'); document.body.style.setProperty('--bgimg', `linear-gradient(180deg, ${bg.map(c => shade(c, .55)).join(', ')})`); }
   else { document.body.classList.remove('bg-gradient'); }
+  document.body.classList.toggle('bg-live', st.background === 'mesh');
 }
 
 // ---------- Ventanas emergentes ----------
 let modalClose = null;
 export function closeModal() { document.getElementById('modal-root').innerHTML = ''; modalClose = null; }
+/// Cerrar por Cancelar, Esc o clic afuera: avisa a quien abrió la ventana (por ejemplo, para invalidar el código QR).
+function dismiss() { const fn = modalClose; closeModal(); fn?.(); }
 export function modal(html, { wide = false, onClose } = {}) {
   const root = document.getElementById('modal-root');
   root.innerHTML = `<div class="modal-bg" data-act="modal-bg"><div class="modal${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div></div>`;
@@ -146,7 +193,7 @@ export function modal(html, { wide = false, onClose } = {}) {
 }
 
 /// Formulario genérico. fields: [{k, label, type, options, full, help, step, min, show}]
-export function form({ title, fields, values = {}, onSave, saveLabel = 'Guardar', extra = '', wide = false, onDelete, deleteLabel = 'Eliminar', live }) {
+export function form({ title, fields, values = {}, onSave, saveLabel = 'Guardar', extra = '', wide = false, onDelete, deleteLabel = 'Eliminar', live, onClose }) {
   const vals = { ...values };
   const field = f => {
     const v = vals[f.k];
@@ -160,15 +207,16 @@ export function form({ title, fields, values = {}, onSave, saveLabel = 'Guardar'
       case 'color': return `<label class="${cls}" for="${id}">${f.label}<input type="color" id="${id}" data-k="${f.k}" value="${esc(v || '#7C5CFF')}">${help}</label>`;
       case 'html': return `<div class="${f.full ? 'full' : ''}" data-slot="${f.k}">${f.html(vals)}</div>`;
       default: {
-        const type = f.type === 'money' ? 'number' : (f.type || 'text');
-        const step = f.type === 'money' ? '0.01' : (f.step || 'any');
+        const type = f.type === 'money' || f.type === 'int' ? 'number' : (f.type || 'text');
+        const step = f.type === 'money' ? '0.01' : f.type === 'int' ? '1' : (f.step || 'any');
         return `<label class="${cls}" for="${id}">${f.label}<input type="${type}" id="${id}" data-k="${f.k}" value="${esc(v ?? '')}" ${type === 'number' ? `step="${step}" min="${f.min ?? ''}"` : ''} placeholder="${esc(f.placeholder || '')}">${help}</label>`;
       }
     }
   };
-  const draw = () => `<h2>${title}</h2><div class="fgrid">${fields.filter(f => !f.show || f.show(vals)).map(field).join('')}</div>${typeof extra === 'function' ? extra(vals) : extra}
+  const extraHtml = () => typeof extra === 'function' ? extra(vals) : extra;
+  const draw = () => `<h2>${title}</h2><div class="fgrid">${fields.filter(f => !f.show || f.show(vals)).map(field).join('')}</div><div data-extra>${extraHtml()}</div>
     <div class="foot">${onDelete ? `<button class="btn danger" data-act="form-del" style="margin-right:auto">${deleteLabel}</button>` : ''}<button class="btn ghost" data-act="close">Cancelar</button><button class="btn" data-act="form-ok">${saveLabel}</button></div>`;
-  const m = modal(draw(), { wide });
+  const m = modal(draw(), { wide, onClose });
   const read = () => {
     m.querySelectorAll('[data-k]').forEach(el => {
       const f = fields.find(f => f.k === el.dataset.k); if (!f) return;
@@ -180,7 +228,12 @@ export function form({ title, fields, values = {}, onSave, saveLabel = 'Guardar'
   };
   const redraw = () => { const focused = document.activeElement?.dataset?.k; m.innerHTML = draw(); if (focused) m.querySelector(`[data-k="${focused}"]`)?.focus(); };
   m.addEventListener('change', () => { read(); live?.(vals); if (fields.some(f => f.show) || live) redraw(); });
-  m.addEventListener('input', e => { if (live && e.target.type !== 'text' && e.target.tagName !== 'TEXTAREA') { read(); live(vals); const pos = e.target.selectionStart; redraw(); } });
+  // Al escribir solo se actualiza la cotización de abajo; así no se pierde el cursor.
+  m.addEventListener('input', e => {
+    if (!live || e.target.tagName === 'TEXTAREA') return;
+    read(); live(vals);
+    const box = m.querySelector('[data-extra]'); if (box && typeof extra === 'function') box.innerHTML = extraHtml();
+  });
   m.addEventListener('click', e => {
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'form-ok') { read(); if (onSave(vals) !== false) { closeModal(); commit(); } }
@@ -188,7 +241,7 @@ export function form({ title, fields, values = {}, onSave, saveLabel = 'Guardar'
     if (a === 'form-slot') { read(); }
   });
   m.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); m.querySelector('[data-act=form-ok]').click(); } });
-  return { vals, redraw, m };
+  return { vals, redraw, m, read };
 }
 
 export function confirmBox(text, onYes, yes = 'Sí, continuar') {
@@ -208,30 +261,32 @@ export async function saveFile(name, content, bom = false) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
 }
 export async function importBackup() {
-  let raw = null;
-  if (tauri) { try { raw = await invoke('pick_json'); } catch (e) { toast(String(e)); return; } }
-  else raw = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json'; i.onchange = () => i.files[0]?.text().then(res); i.click(); });
-  if (!raw) return;
+  // El selector de archivos de la propia ventana: no hace falta otra pieza en la app.
+  const raw = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] ? i.files[0].text().then(res, () => res(null)) : res(null); i.click(); });
+  if (raw) applyBackup(raw, 'ese respaldo');
+}
+function applyBackup(raw, label) {
   let incoming;
   try { incoming = JSON.parse(raw); } catch { toast('Ese archivo no es un respaldo de Cuota'); return; }
   if (!incoming || typeof incoming !== 'object' || !('subscriptions' in incoming || 'studio' in incoming)) { toast('Ese archivo no es un respaldo de Cuota'); return; }
   const n = (incoming.subscriptions || []).length, j = (incoming.studio?.jobs || []).length;
-  confirmBox(`Se cargarán ${n} gastos y ${j} encargos de ese respaldo y reemplazarán los que tienes en la PC. Clientes, consumibles, ventas y tutoriales de la PC se conservan.`, () => {
+  const fromPC = !!incoming.pc;
+  confirmBox(`Se cargarán ${pl(n, 'gasto', 'gastos')} y ${pl(j, 'encargo', 'encargos')} de ${esc(label)} y reemplazarán los que tienes en la PC.${fromPC ? ' Es un respaldo de la PC: también trae clientes, consumibles, portafolio y tutoriales.' : ' Clientes, consumibles, portafolio y tutoriales de la PC se conservan.'}`, () => {
     const cur = S.data;
     const keepPC = incoming.pc ? incoming.pc : cur.pc;
     // Los datos que solo usa la PC sobreviven al viaje por el iPhone.
     const oldJobs = Object.fromEntries(cur.studio.jobs.map(x => [x.id, x]));
-    for (const job of incoming.studio?.jobs || []) {
-      const o = oldJobs[job.id]; if (!o) continue;
-      for (const k of ['stage', 'style', 'materials', 'clientId']) if (job[k] == null && o[k] != null) job[k] = o[k];
-    }
+    for (const job of incoming.studio?.jobs || []) C.keepPcFields(job, oldJobs[job.id]);
     const oldSubs = Object.fromEntries(cur.subscriptions.map(x => [x.id, x]));
     for (const s of incoming.subscriptions || []) if (s.business == null && oldSubs[s.id]?.business) s.business = true;
+    // La vinculación con el iPhone es de esta PC: no se pierde al restaurar.
+    if (cur.pc?.sync) keepPC.sync = cur.pc.sync;
     incoming.pc = keepPC;
     S.data = C.normalize(incoming);
+    S.loadFailed = false;
     commit();
-    toast('Respaldo importado');
-  }, 'Importar');
+    toast('Respaldo cargado');
+  }, 'Cargar respaldo');
 }
 // ---------- Sincronización con el iPhone (misma red Wi-Fi) ----------
 // La PC queda escuchando mientras Cuota está abierta. El iPhone vinculado pregunta cada
@@ -239,8 +294,9 @@ export async function importBackup() {
 export const LINK = { info: null, error: '', onPaired: null };
 const DEVICE_LABEL = d => d.name || 'iPhone';
 
-async function startSync() {
-  if (!tauri) return;
+export async function startSync() {
+  if (!tauri || startSync.on || S.loadFailed) return;
+  startSync.on = true;
   const st = Y.state(S.data);
   try { LINK.info = await invoke('sync_start', { pcId: st.id }); LINK.error = ''; }
   catch (e) { LINK.error = String(e); }
@@ -319,14 +375,25 @@ function checkAlerts() {
   const once = (key, title, body) => { if (seen[key]) return; seen[key] = C.iso(now); changed = true; notify(title, body); };
   const hour = now.getHours();
   if (hour >= (st.reminderHour ?? 9)) {
-    const days = (st.reminderDays || [7, 3, 1]);
+    const days = (st.reminderDays || [7, 3, 1]), today = C.dayKey(now);
     for (const s of d.subscriptions) {
       if (s.status !== 'active' || s.remindersEnabled === false) continue;
+      // Prueba gratis por terminar (como en el iPhone): 2 días antes y el último día.
+      if (s.isTrial && s.trialEndDate) {
+        const left = C.daysUntil(C.parse(s.trialEndDate), now);
+        if (left >= 0 && left <= 2) once(`trial${left}-${s.id}-${C.dayKey(C.parse(s.trialEndDate))}`, `La prueba de ${s.name} termina ${left === 0 ? 'hoy' : left === 1 ? 'mañana' : 'en 2 días'}`, 'Si no la vas a usar, cancélala antes de que se cobre.');
+      }
       const du = C.due(s, now); if (!du) continue;
       const n = C.daysUntil(du.date, now);
-      if (du.overdue) once(`venc-${s.id}-${C.dayKey(du.date)}`, `${s.name} está vencido`, `El cobro del ${fDate(du.date)} sigue sin marcarse como pagado.`);
+      // Los vencidos se recuerdan una vez al día, hasta que los marques como pagados.
+      if (du.overdue) once(`venc-${s.id}-${C.dayKey(du.date)}-${today}`, `${s.name} está vencido`, `El cobro del ${fDate(du.date)} sigue sin marcarse como pagado.`);
       else if (n === 0 && st.remindOnDay !== false) once(`hoy-${s.id}-${C.dayKey(du.date)}`, `${s.name} se cobra hoy`, money(C.chargeAmount(s, du.date), s.currency));
       else if ((s.customReminderDays || days).includes(n)) once(`pre${n}-${s.id}-${C.dayKey(du.date)}`, `${s.name} se cobra en ${n} ${n === 1 ? 'día' : 'días'}`, `${money(C.chargeAmount(s, du.date), s.currency)} · ${fDate(du.date)}`);
+    }
+    // Resumen de la semana los lunes.
+    if (now.getDay() === 1) {
+      const L = new C.Ledger(d, now), ws = C.sod(now), week = L.charges(ws, C.addDays(ws, 7)).filter(c => c.state !== 'paid');
+      if (week.length) once(`semana-${today}`, `Esta semana: ${pl(week.length, 'cobro', 'cobros')}`, `${money(week.reduce((t, c) => t + c.home, 0))} en total · ${week.slice(0, 3).map(c => c.sub.name).join(', ')}${week.length > 3 ? '…' : ''}`);
     }
   }
   if (d.pc.notifyStudio !== false) for (const j of d.studio.jobs) {
@@ -436,8 +503,8 @@ document.addEventListener('click', e => {
   if (!el) return;
   const act = el.dataset.act;
   if (S.updating && (act === 'modal-bg' || act === 'close')) return;
-  if (act === 'modal-bg') { if (e.target === el) { closeModal(); modalClose?.(); } return; }
-  if (act === 'close') { closeModal(); modalClose?.(); return; }
+  if (act === 'modal-bg') { if (e.target === el) dismiss(); return; }
+  if (act === 'close') { dismiss(); return; }
   if (act === 'go') { go(el.dataset.v); return; }
   if (act === 'go-close') { closeModal(); go(el.dataset.v); return; }
   if (act === 'ui') { S.ui[el.dataset.k] = el.dataset.v; render(); return; }
@@ -454,13 +521,15 @@ document.addEventListener('input', e => {
     if (el) { el.focus(); el.setSelectionRange(pos, pos); }
   }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.modal') && !S.updating) { closeModal(); modalClose?.(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.modal') && !S.updating) dismiss(); });
+// Sin el menú del navegador (Atrás, Actualizar, Imprimir…): solo en campos de texto, para copiar y pegar.
+document.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea, [contenteditable]') && !e.defaultPrevented) e.preventDefault(); });
 
 (async () => {
   await load();
-  Y.refresh(S.data, new Date());
+  if (!S.loadFailed) Y.refresh(S.data, new Date());
   render();
-  whatsNew();
+  if (S.loadFailed) loadProblem(); else whatsNew();
   startSync();
   refreshRates();
   checkAlerts();

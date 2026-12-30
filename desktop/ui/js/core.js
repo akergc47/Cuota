@@ -96,7 +96,7 @@ export function emptyData() {
 export function emptyPC() {
   return {
     clients: [], consumables: [], purchases: [], products: [], sales: [], budgets: [],
-    tutorials: [], practice: [], practiceGoalMin: 300, hiddenTutorials: [], notified: {},
+    tutorials: [], practice: [], practiceGoalMin: 300, hiddenTutorials: [], notified: {}, portfolio: [],
     notifyStudio: true, notifyRestock: true, autoUpdates: true,
   };
 }
@@ -144,10 +144,28 @@ export function normJob(j) {
   j.size = [0, 1, 2].includes(j.size) ? j.size : 1; j.bodyPlace ??= ''; j.hours = Math.max(1, parseInt(j.hours) || 1);
   j.color ??= true; j.total = Number(j.total) || 0; j.lines ??= []; j.payments ??= []; j.delivered ??= false;
   j.notes ??= ''; j.photos ??= []; j.materials = Number(j.materials) || 0; j.style ??= '';
+  if (!Array.isArray(j.pcPhotos)) j.pcPhotos = [];
   if (!j.stage) j.stage = j.delivered ? 'delivered' : (received(j) > 0 ? 'progress' : 'quote');
   if (j.delivered) j.stage = 'delivered';
   return j;
 }
+
+/// Lo que de un pedido solo existe en la PC: el iPhone no lo conoce y no lo devuelve,
+/// así que al recibir el pedido del iPhone se conserva lo que ya tenía la PC.
+export const PC_JOB_FIELDS = ['stage', 'style', 'materials', 'clientId', 'pcPhotos'];
+export function keepPcFields(incoming, old) {
+  if (!old) return incoming;
+  for (const k of PC_JOB_FIELDS) if (incoming[k] == null && old[k] != null) incoming[k] = old[k];
+  return incoming;
+}
+
+/// Color de texto legible sobre un color de fondo (como Palette.textColor del iPhone).
+export function isLight(hex) {
+  const m = /^#?([0-9a-f]{6})/i.exec(hex || ''); if (!m) return false;
+  const n = parseInt(m[1], 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.68;
+}
+export const textOn = hex => isLight(hex) ? 'rgba(0,0,0,.85)' : '#fff';
 
 /// Une los encargos con la base de clientes (los de iPhone solo traen nombre y contacto).
 export function linkClients(d) {
@@ -542,7 +560,7 @@ export function mergeSync(cur, envelope) {
     const i = cur.studio.jobs.findIndex(x => x.id === j.id);
     if (i >= 0) {
       const o = cur.studio.jobs[i];
-      for (const k of ['stage', 'style', 'materials', 'clientId']) if (j[k] == null && o[k] != null) j[k] = o[k];
+      keepPcFields(j, o);
       if (j.delivered) j.stage = 'delivered';
       else if (o.stage === 'delivered' || !j.stage) delete j.stage;
       cur.studio.jobs[i] = normJob(j); updated++;

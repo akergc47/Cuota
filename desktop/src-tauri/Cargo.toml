@@ -10,20 +10,21 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-notification = "2"
-tauri-plugin-autostart = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rfd = "0.15"
 open = "5"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tiny_http = "0.12"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 local-ip-address = "0.6"
 getrandom = "0.2"
 mdns-sd = "0.13"
-zstd = "0.13"
+# Sin los formatos viejos de zstd ni el creador de diccionarios: la app pesa menos.
+zstd = { version = "0.13", default-features = false, features = ["thin"] }
 sha2 = "0.10"
-ureq = { version = "2", features = ["native-certs"] }
+# HTTPS con el sistema de Windows (Schannel) en lugar de llevar rustls y sus certificados.
+ureq = { version = "2", default-features = false, features = ["native-tls"] }
+native-tls = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
@@ -31,6 +32,6 @@ winreg = "0.52"
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = "s"
+opt-level = "z"
 panic = "abort"
 strip = true

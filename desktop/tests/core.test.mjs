@@ -42,5 +42,14 @@ eq([res.subs, res.added, res.updated], [2, 1, 1], 'resumen de lo recibido');
 eq(cur.subscriptions[0].business, true, 'conserva gasto del estudio');
 eq([cur.studio.jobs[0].total, cur.studio.jobs[0].stage, cur.studio.jobs[0].style], [120, 'ready', 'Línea fina'], 'conserva etapa y estilo de la PC');
 eq(cur.pc.clients.length, 2, 'crea cliente del pedido nuevo');
+
+// Las fotos de la PC no se pierden cuando el iPhone manda el pedido (el iPhone no las conoce).
+{
+  const pc = C.normalize({ studio: { jobs: [{ id: 'J1', kind: 'drawing', total: 500, pcPhotos: ['A.jpg', 'B.jpg'], stage: 'progress' }] } });
+  C.mergeSync(pc, { data: { subscriptions: [], studio: { jobs: [{ id: 'J1', kind: 'drawing', total: 650, photos: ['iphone.jpg'] }] } } });
+  eq([pc.studio.jobs[0].total, pc.studio.jobs[0].pcPhotos, pc.studio.jobs[0].photos], [650, ['A.jpg', 'B.jpg'], ['iphone.jpg']], 'conserva fotos de la PC');
+  eq(C.normalize({}).pc.portfolio, [], 'portafolio vacío por defecto');
+  eq([C.isLight('#F5D90A'), C.isLight('#1C1C1E'), C.textOn('#FFFFFF')], [true, false, 'rgba(0,0,0,.85)'], 'texto legible sobre colores claros');
+}
 if (fails) { console.log(`${fails} pruebas fallaron`); process.exit(1); }
 console.log('Todas las pruebas pasaron');

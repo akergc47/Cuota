@@ -243,7 +243,12 @@ pub fn cleanup(exe: &Path, wait: Duration) -> usize {
 // ---------- Descargas ----------
 
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
+    let mut b = ureq::AgentBuilder::new();
+    // HTTPS con el propio Windows (Schannel): usa los certificados del sistema y no infla la app.
+    if let Ok(tls) = native_tls::TlsConnector::new() {
+        b = b.tls_connector(std::sync::Arc::new(tls));
+    }
+    b
         .timeout_connect(Duration::from_secs(15))
         .timeout_read(Duration::from_secs(60))
         .user_agent(&format!("Cuota-PC/{VERSION}"))
