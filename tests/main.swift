@@ -256,4 +256,15 @@ check(gpriv?["rec"] == "j:" + gid.uuidString && gpriv?["at"] == String(SyncEngin
 let encodedJob = String(data: try! SharedStore.encoder().encode(StudioJob()), encoding: .utf8)!
 check(!encodedJob.contains("materials"), "sin materiales no se manda el campo")
 
+// Cobro: en su fecha de 10:00 a 12:00
+var gsub = Subscription(name: "Netflix", amount: 219, currency: "MXN", firstChargeDate: gday)
+gsub.id = gid
+let gch = GoogleEvents.chargeEvent(gsub, on: Calendar.current.startOfDay(for: gday), at: now)
+let gstart = (gch["start"] as? [String: Any])?["dateTime"] as? String
+let gend = (gch["end"] as? [String: Any])?["dateTime"] as? String
+check(gstart != nil && gend != nil && (gch["start"] as? [String: Any])?["date"] == nil, "cobro con horario, no de todo el día")
+if let a = gstart.flatMap({ SyncEngine.parse($0) }), let b = gend.flatMap({ SyncEngine.parse($0) }) {
+    check(Calendar.current.component(.hour, from: a) == 10 && b.timeIntervalSince(a) == 7_200, "cobro de 10:00 a 12:00")
+} else { check(false, "cobro de 10:00 a 12:00") }
+
 exit(failures == 0 ? 0 : 1)

@@ -210,19 +210,25 @@ enum GoogleEvents {
         return l.joined(separator: "\n")
     }
 
+    /// Los cobros van en su fecha de 10:00 a 12:00 (no de todo el día), como pidió Nestor.
+    static let chargeStartHour = 10
+    static let chargeEndHour = 12
+
     static func chargeEvent(_ s: Subscription, on d: Date, at: Date) -> [String: Any] {
         let cal = Billing.cal
-        let next = cal.date(byAdding: .day, value: 1, to: d) ?? d
+        let start = cal.date(bySettingHour: chargeStartHour, minute: 0, second: 0, of: d) ?? d
+        let end = cal.date(bySettingHour: chargeEndHour, minute: 0, second: 0, of: d) ?? start.addingTimeInterval(7_200)
+        let tz = cal.timeZone.identifier
         var ev: [String: Any] = [
             "id": chargeEventID(s.id, day: d, calendar: cal),
             "summary": chargeSummary(s, on: d),
             "description": chargeDescription(s, on: d),
-            "start": ["date": isoDay(d, calendar: cal)],
-            "end": ["date": isoDay(next, calendar: cal)],
+            "start": ["dateTime": wire.string(from: start), "timeZone": tz],
+            "end": ["dateTime": wire.string(from: end), "timeZone": tz],
             "colorId": colorCharge,
             "transparency": "transparent",
-            // Evento de todo el día: 900 minutos antes = el día anterior a las 9:00.
-            "reminders": ["useDefault": false, "overrides": [["method": "popup", "minutes": 900]]],
+            // Aviso un día antes, a la misma hora del cobro.
+            "reminders": ["useDefault": false, "overrides": [["method": "popup", "minutes": 1_440]]],
             "extendedProperties": props(record: subRecord(s.id), at: at),
             "status": "confirmed"
         ]

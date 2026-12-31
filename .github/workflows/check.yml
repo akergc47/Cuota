@@ -14,6 +14,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: ¿Está la clave de Google? (solo dice sí o no)
+        env:
+          K: ${{ secrets.CUOTA_GOOGLE_IOS_CLIENT_ID }}
+        run: |
+          if [ -n "$K" ]; then echo "Clave de Google para iPhone: sí"; else echo "Clave de Google para iPhone: no"; fi
       - name: Probar los cálculos
         run: |
           swiftc Shared/Models.swift Shared/Billing.swift Shared/Savings.swift Shared/ChangeSavings.swift Shared/Studio.swift Shared/SharedStore.swift Shared/SyncEngine.swift Shared/GoogleEvents.swift tests/main.swift -o savings-tests
