@@ -153,17 +153,22 @@ export function chargeDescription(s, d) {
   return l.join('\n');
 }
 
+/// Los cobros van en su fecha de 10:00 a 12:00 (no de todo el día), como pidió Nestor.
+export const CHARGE_HOURS = [10, 12];
 export function chargeEvent(s, d, at) {
+  const day = new Date(d);
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), CHARGE_HOURS[0]);
+  const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), CHARGE_HOURS[1]);
   const ev = {
     id: chargeEventId(s.id, d),
     summary: chargeSummary(s, d),
     description: chargeDescription(s, d),
-    start: { date: isoDay(d) },
-    end: { date: isoDay(C.addDays(d, 1)) },
+    start: { dateTime: wire(start), timeZone: tz() },
+    end: { dateTime: wire(end), timeZone: tz() },
     colorId: COLOR.charge,
     transparency: 'transparent',
-    // Todo el día: 900 minutos antes = el día anterior a las 9:00.
-    reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 900 }] },
+    // Aviso un día antes, a la misma hora del cobro.
+    reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 1440 }] },
     extendedProperties: props(subRecord(s.id), at),
     status: 'confirmed',
   };

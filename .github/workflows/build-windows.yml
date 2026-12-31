@@ -23,6 +23,15 @@ jobs:
         with:
           node-version: 22
 
+      - name: ¿Está la clave de Google? (solo dice sí o no)
+        shell: pwsh
+        env:
+          K1: ${{ secrets.CUOTA_GOOGLE_DESKTOP_CLIENT_ID }}
+          K2: ${{ secrets.CUOTA_GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: |
+          "ID de Google para PC: " + $(if ($env:K1) { 'sí' } else { 'no' })
+          "Secreto de Google para PC: " + $(if ($env:K2) { 'sí' } else { 'no' })
+
       - name: Probar los cálculos
         run: |
           node desktop/tests/core.test.mjs

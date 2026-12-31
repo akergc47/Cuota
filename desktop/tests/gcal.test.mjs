@@ -110,7 +110,11 @@ pc.subscriptions[0].firstChargeDate = C.iso(new Date(2026, 11, 20, 12));
 Y.refresh(pc, T(120));
 await G.sync(pc, google.call, { now });
 const charges = google.live().filter(e => e.id.startsWith('cuotas'));
-yes(charges.length === before && charges.every(e => e.start.date.endsWith('-20')), 'al mover la fecha no quedan cobros repetidos');
+yes(charges.length === before && charges.every(e => new Date(e.start.dateTime).getDate() === 20), 'al mover la fecha no quedan cobros repetidos');
+
+// Los cobros van de 10:00 a 12:00, no de todo el día.
+const c0 = charges[0];
+yes(!c0.start.date && new Date(c0.start.dateTime).getHours() === 10 && new Date(c0.end.dateTime) - new Date(c0.start.dateTime) === 2 * 3600_000, 'cobro de 10:00 a 12:00');
 
 // Pagar un cobro lo marca como pagado.
 const day = G.chargeDates(pc.subscriptions[0], now)[0];
