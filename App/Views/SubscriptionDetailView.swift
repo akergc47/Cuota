@@ -459,18 +459,19 @@ struct ActionTileLabel: View {
     let tint: Color
 
     var body: some View {
+        // Botones neutros con el color de acento, como las acciones de una ficha de Contactos.
         VStack(spacing: 6) {
-            Image(systemName: symbol).font(.title2)
+            Image(systemName: symbol).font(.title3)
             Text(title)
-                .font(.caption.weight(.semibold))
+                .font(.caption)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
         }
-        .foregroundStyle(tint)
-        .frame(maxWidth: .infinity, minHeight: 78)
+        .foregroundStyle(.tint)
+        .frame(maxWidth: .infinity, minHeight: 72)
         .padding(.horizontal, 4)
-        .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

@@ -119,9 +119,9 @@ struct StudioJobView: View {
         HStack(spacing: 14) {
             Text(String(job.clientName.prefix(1)).uppercased())
                 .font(.title.weight(.bold))
-                .foregroundStyle(Palette.textColor(on: st.accentHex))
+                .foregroundStyle(.white)
                 .frame(width: 64, height: 64)
-                .background(Palette.gradient(st.accentHex), in: Circle())
+                .background(LinearGradient(colors: [Color(.systemGray2), Color(.systemGray)], startPoint: .top, endPoint: .bottom), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(job.clientName).font(.title.weight(.bold))
                 Text("\(job.title) · \(job.kind.label.lowercased())").font(.footnote).foregroundStyle(.secondary)
