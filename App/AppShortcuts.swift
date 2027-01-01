@@ -13,5 +13,9 @@ struct CuotaShortcuts: AppShortcutsProvider {
                     phrases: ["Abrir nuevo gasto en \(.applicationName)"],
                     shortTitle: "Abrir nuevo gasto",
                     systemImageName: "square.and.pencil")
+        AppShortcut(intent: RegisterApplePayExpenseIntent(),
+                    phrases: ["Registrar gasto de Apple Pay en \(.applicationName)"],
+                    shortTitle: "Registrar gasto",
+                    systemImageName: "wallet.pass.fill")
     }
 }

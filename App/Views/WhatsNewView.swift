@@ -27,6 +27,10 @@ enum WhatsNew {
         WhatsNewRelease(id: 3, items: [
             WhatsNewItem(symbol: "arrow.triangle.2.circlepath", title: "Sincronización con la PC", detail: "Vincula una vez con el código de Cuota para PC. Cada gasto, pago, dibujo o tatuaje que cambies en uno aparece solo en el otro cuando están en el mismo Wi-Fi."),
             WhatsNewItem(symbol: "clock.arrow.circlepath", title: "Gana lo más reciente", detail: "Si cambias lo mismo en el iPhone y en la PC, se queda el último cambio.")
+        ]),
+        WhatsNewRelease(id: 4, items: [
+            WhatsNewItem(symbol: "wallet.pass.fill", title: "Gastos de Apple Pay", detail: "Nueva acción «Registrar gasto» para Atajos. Crea una automatización de Transacción y cada pago con tu tarjeta de Wallet se guarda solo, con su categoría según el comercio."),
+            WhatsNewItem(symbol: "doc.on.doc", title: "Sin repetidos", detail: "Si el atajo corre dos veces por la misma compra, el gasto se guarda una sola vez. Los reembolsos no se guardan.")
         ])
     ]
 
