@@ -218,13 +218,10 @@ struct HomeView: View {
                     }
                 }
                 .pickerStyle(.menu)
-                Picker("Superficie", selection: $store.data.settings.surface) {
-                    ForEach(SurfaceStyle.allCases) { s in Text(s.label).tag(s) }
-                }
-                .pickerStyle(.menu)
             } label: {
                 Image(systemName: "line.3.horizontal.decrease.circle")
             }
+            .accessibilityLabel("Ordenar y estilo")
         }
         ToolbarItem(placement: .topBarLeading) {
             Button {
@@ -247,8 +244,9 @@ struct HomeView: View {
                 Divider()
                 Button { sheet = .importShot } label: { Label("Importar desde una captura", systemImage: "text.viewfinder") }
             } label: {
-                Image(systemName: "plus.circle.fill").font(.title3)
+                Image(systemName: "plus")
             }
+            .accessibilityLabel("Agregar")
         }
     }
 
@@ -302,59 +300,61 @@ struct SummaryHeader: View {
     var body: some View {
         let st = store.data.settings
         let ledger = store.ledger
-        let fg = cardForeground(st.accentHex, st.surface)
         let money: (Double) -> String = { Fmt.money($0, st.homeCurrency, cents: st.showCents) }
         let saved = ledger.savedPerYear
         let potential = ledger.potentialSavingsPerYear
 
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
+        VStack(alignment: .leading, spacing: 14) {
+            Button {
+                withAnimation(.snappy) { showYearly.toggle() }
+            } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(showYearly ? "Gasto anual" : "Gasto mensual")
-                        .font(.subheadline.weight(.semibold))
-                        .opacity(0.85)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                     Text(money(showYearly ? ledger.yearlyTotal : ledger.monthlyTotal))
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .font(.largeTitle.weight(.bold))
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .contentTransition(.numericText())
                     Text(showYearly
-                         ? "≈ \(money(ledger.monthlyTotal)) al mes"
-                         : "≈ \(money(ledger.yearlyTotal)) al año · \(money(ledger.dailyAverage)) al día")
-                        .font(.caption.weight(.medium))
-                        .opacity(0.8)
+                         ? "\(money(ledger.monthlyTotal)) al mes · \(ledger.recurringActive.count) activas"
+                         : "\(money(ledger.yearlyTotal)) al año · \(ledger.recurringActive.count) activas")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                Spacer()
-                VStack(spacing: 0) {
-                    Text("\(ledger.recurringActive.count)").font(.title2.weight(.heavy))
-                    Text("activas").font(.caption2.weight(.semibold)).opacity(0.8)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
-            .onTapGesture { withAnimation(.snappy) { showYearly.toggle() } }
+            .buttonStyle(.plain)
+            .accessibilityHint("Cambia entre gasto mensual y anual")
 
-            HStack(spacing: 8) {
-                HeaderPill(title: "Falta este mes", value: money(ledger.remainingThisMonth), symbol: "calendar.badge.clock", fg: fg)
-                HeaderPill(title: "Te deben", value: money(ledger.owedToMe), symbol: "person.2.fill", fg: fg)
+            Divider()
+
+            HStack(alignment: .top, spacing: 0) {
+                HeaderPill(title: "Falta este mes", value: money(ledger.remainingThisMonth))
+                HeaderPill(title: "Te deben", value: money(ledger.owedToMe))
                 if saved > 0 || potential == 0 {
-                    HeaderPill(title: "Ahorras/año", value: money(saved), symbol: "leaf.fill", fg: fg)
+                    HeaderPill(title: "Ahorras al año", value: money(saved))
                 } else {
-                    HeaderPill(title: "Podrías ahorrar", value: money(potential), symbol: "lightbulb.fill", fg: fg)
+                    HeaderPill(title: "Podrías ahorrar", value: money(potential))
                 }
             }
 
             if let p = ledger.budgetProgress {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("Presupuesto del mes").font(.caption.weight(.semibold))
+                        Text("Presupuesto del mes").font(.footnote).foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(money(ledger.thisMonthTotal)) de \(money(st.monthlyBudget))").font(.caption.weight(.semibold)).monospacedDigit()
+                        Text("\(money(ledger.thisMonthTotal)) de \(money(st.monthlyBudget))").font(.footnote).monospacedDigit()
                     }
                     ProgressView(value: min(p, 1))
-                        .tint(p > 1 ? Color.red : (p > 0.85 ? Color.orange : fg))
+                        .tint(p > 1 ? Color.red : (p > 0.85 ? Color.orange : Color.accentColor))
                     if p > 1 {
-                        Text("Te pasaste por \(money(ledger.thisMonthTotal - st.monthlyBudget)).").font(.caption2.weight(.bold))
+                        Text("Te pasaste por \(money(ledger.thisMonthTotal - st.monthlyBudget)).")
+                            .font(.footnote)
+                            .foregroundStyle(.red)
                     }
                 }
             }
@@ -362,39 +362,35 @@ struct SummaryHeader: View {
             let missing = ledger.unconvertibleCurrencies
             if !missing.isEmpty {
                 Label("Sin tipo de cambio para \(missing.joined(separator: ", ")). Conéctate para actualizar.", systemImage: "wifi.exclamationmark")
-                    .font(.caption2.weight(.semibold))
-                    .opacity(0.9)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(14)
-        .foregroundStyle(fg)
-        .surface(st.accentHex, st.surface, radius: 26)
-        .shadow(color: Color(hex: st.accentHex).opacity(st.surface == .glass ? 0.08 : 0.3), radius: 16, y: 8)
+        .padding(16)
+        .panel(st.surface)
     }
 }
 
+/// Dato corto del resumen (etiqueta arriba, cifra abajo).
 struct HeaderPill: View {
     let title: String
     let value: String
-    let symbol: String
-    let fg: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Label(title, systemImage: symbol)
-                .font(.caption2.weight(.semibold))
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .opacity(0.85)
+                .minimumScaleFactor(0.75)
             Text(value)
-                .font(.subheadline.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(fg.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -435,7 +431,7 @@ struct SpendingBreakdownCard: View {
         if !segs.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("¿A dónde se va?").font(.headline)
+                    Text("Reparto del gasto").font(.headline)
                     Spacer()
                     Picker("Ver", selection: $byCategory.animation()) {
                         Text("Servicios").tag(false)
@@ -531,12 +527,12 @@ struct EmptyHomeView: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Image(systemName: "wallet.pass.fill")
-                .font(.system(size: 64))
-                .foregroundStyle(.tint)
+            Image(systemName: "wallet.pass")
+                .font(.system(size: 56, weight: .light))
+                .foregroundStyle(.secondary)
                 .padding(.top, 50)
-            Text("Tu cartera está vacía").font(.title2.weight(.bold))
-            Text("Agrega tus suscripciones, recibos del hogar o gastos únicos. Cuota te avisa 7, 3 y 1 día antes de cada cobro y suma todo en tu moneda.")
+            Text("Aún no tienes gastos").font(.title2.weight(.bold))
+            Text("Agrega tus suscripciones, recibos del hogar o gastos únicos y Cuota te avisa antes de cada cobro.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -612,22 +608,21 @@ struct FilterChips: View {
                     Button {
                         withAnimation(.snappy) { selection = f }
                     } label: {
-                        Label(f.label, systemImage: f.symbol)
-                            .font(.subheadline.weight(.semibold))
+                        Text(f.label)
+                            .font(.subheadline.weight(on ? .semibold : .regular))
                             .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .foregroundStyle(on ? Color(.systemBackground) : Color.primary)
-                            .background(on ? Color.primary : Color(.secondarySystemGroupedBackground), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color.secondary.opacity(on ? 0 : 0.2), lineWidth: 1))
+                            .frame(minHeight: 34)
+                            .foregroundStyle(on ? Color.white : Color.primary)
+                            .background(on ? Color.accentColor : Color(.tertiarySystemFill), in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 2)
         }
         .padding(.horizontal, -16)
-        .sensoryFeedback(.selection, trigger: selection)
     }
 }
 

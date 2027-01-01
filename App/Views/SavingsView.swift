@@ -56,22 +56,20 @@ struct SavingsView: View {
     // MARK: Total y cuentas
 
     private var totalCard: some View {
-        let fg = cardForeground(st.accentHex, st.surface)
-        return VStack(alignment: .leading, spacing: 4) {
-            Text("Tienes ahorrado").font(.subheadline.weight(.semibold)).opacity(0.85)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("Tienes ahorrado").font(.subheadline).foregroundStyle(.secondary)
             Text(money(savings.balance()))
-                .font(.system(size: 38, weight: .bold, design: .rounded))
+                .font(.largeTitle.weight(.bold))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
             Text("Ritmo actual: \(money(savings.weeklyPace())) por semana")
-                .font(.caption.weight(.medium))
-                .opacity(0.85)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .foregroundStyle(fg)
-        .surface(st.accentHex, st.surface, radius: 26)
+        .padding(16)
+        .panel(st.surface)
     }
 
     private func accountCard(_ account: SavingsAccount) -> some View {

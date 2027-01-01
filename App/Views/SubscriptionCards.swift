@@ -133,7 +133,7 @@ struct WalletCard: View {
                 }
                 Spacer()
                 if sub.trialIsRunning {
-                    Text("PRUEBA").font(.caption2.weight(.heavy)).padding(.horizontal, 6).padding(.vertical, 2)
+                    Text("PRUEBA").font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2)
                         .background(fg.opacity(0.2), in: Capsule())
                 }
                 if sub.isShared { Image(systemName: "person.2.fill") }
@@ -147,7 +147,6 @@ struct WalletCard: View {
         .frame(height: height)
         .foregroundStyle(fg)
         .surface(sub.colorHex, style)
-        .shadow(color: Color(hex: sub.colorHex).opacity(style == .glass ? 0.1 : 0.3), radius: 10, y: 6)
     }
 }
 
@@ -228,7 +227,7 @@ struct GridTile: View {
                 if let due = Billing.due(sub) {
                     let d = Billing.daysUntil(due.date)
                     VStack(spacing: 0) {
-                        Text(due.overdue ? "!" : "\(max(0, d))").font(.title3.weight(.heavy)).monospacedDigit()
+                        Text(due.overdue ? "!" : "\(max(0, d))").font(.title3.weight(.bold)).monospacedDigit()
                         Text(due.overdue ? "vencido" : (d == 1 ? "día" : "días")).font(.caption2.weight(.semibold))
                     }
                     .opacity(0.9)

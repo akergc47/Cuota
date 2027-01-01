@@ -17,6 +17,31 @@ struct ExportDocument: FileDocument {
     }
 }
 
+/// Fila con el ícono en un cuadro de color, como en la app Configuración de iOS.
+struct SettingsLabel: View {
+    let title: String
+    let symbol: String
+    let color: Color
+
+    init(_ title: String, _ symbol: String, _ color: Color) {
+        self.title = title
+        self.symbol = symbol
+        self.color = color
+    }
+
+    var body: some View {
+        Label {
+            Text(title).foregroundStyle(Color.primary)
+        } icon: {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 29, height: 29)
+                .background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+    }
+}
+
 struct SettingsView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var calendar: CalendarManager
@@ -67,21 +92,21 @@ struct SettingsView: View {
 
                 Section("Personalizar") {
                     NavigationLink { AppearanceSettingsView() } label: {
-                        Label("Apariencia, temas e ícono", systemImage: "paintpalette.fill")
+                        SettingsLabel("Apariencia, temas e ícono", "paintpalette.fill", .indigo)
                     }
                     NavigationLink { NotificationSettingsView() } label: {
-                        Label("Notificaciones", systemImage: "bell.badge.fill")
+                        SettingsLabel("Notificaciones", "bell.badge.fill", .red)
                     }
                     NavigationLink { CalendarSettingsView() } label: {
-                        Label("Calendario y Recordatorios", systemImage: "calendar.badge.clock")
+                        SettingsLabel("Calendario y Recordatorios", "calendar", .orange)
                     }
                     Picker(selection: $store.data.settings.sortMode) {
                         ForEach(SortMode.allCases) { m in Text(m.label).tag(m) }
                     } label: {
-                        Label("Ordenar por", systemImage: "arrow.up.arrow.down")
+                        SettingsLabel("Ordenar por", "arrow.up.arrow.down", .blue)
                     }
                     Toggle(isOn: $store.data.settings.showCancelled) {
-                        Label("Mostrar canceladas", systemImage: "xmark.circle")
+                        SettingsLabel("Mostrar canceladas", "xmark", .gray)
                     }
                 }
 
@@ -95,7 +120,7 @@ struct SettingsView: View {
                                 }
                             }
                         })) {
-                        Label("Bloquear con \(Biometrics.label)", systemImage: "faceid")
+                        SettingsLabel("Bloquear con \(Biometrics.label)", "faceid", .green)
                     }
                 } header: {
                     Text("Privacidad")
@@ -105,7 +130,7 @@ struct SettingsView: View {
 
                 Section {
                     Toggle(isOn: $store.data.settings.hideAmounts) {
-                        Label("Ocultar montos (modo privado)", systemImage: "eye.slash")
+                        SettingsLabel("Ocultar montos", "eye.slash.fill", .gray)
                     }
                 }
 
@@ -113,13 +138,13 @@ struct SettingsView: View {
 
                 Section("Cuota para PC") {
                     NavigationLink { PCLinkView() } label: {
-                        Label("Sincronizar con PC", systemImage: "arrow.triangle.2.circlepath")
+                        SettingsLabel("Sincronizar con PC", "desktopcomputer", .teal)
                     }
                 }
 
                 Section("Datos") {
                     NavigationLink { DataSettingsView() } label: {
-                        Label("Respaldo, importar y exportar a Excel", systemImage: "externaldrive.fill")
+                        SettingsLabel("Respaldo, importar y exportar", "externaldrive.fill", .gray)
                     }
                 }
 

@@ -118,7 +118,7 @@ struct StudioJobView: View {
     private func header(_ job: StudioJob) -> some View {
         HStack(spacing: 14) {
             Text(String(job.clientName.prefix(1)).uppercased())
-                .font(.title.weight(.heavy))
+                .font(.title.weight(.bold))
                 .foregroundStyle(Palette.textColor(on: st.accentHex))
                 .frame(width: 64, height: 64)
                 .background(Palette.gradient(st.accentHex), in: Circle())

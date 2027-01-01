@@ -221,7 +221,7 @@ struct OnboardingView: View {
                 .frame(width: 110, height: 110)
                 .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                 .shadow(color: .black.opacity(0.2), radius: 16, y: 8)
-            Text("Cuota").font(.largeTitle.weight(.heavy))
+            Text("Cuota").font(.largeTitle.weight(.bold))
             Text("Todas tus suscripciones y recibos en una cartera, con avisos antes de cada cobro.")
                 .font(.title3)
                 .multilineTextAlignment(.center)

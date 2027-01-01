@@ -619,7 +619,7 @@ struct AppSettings: Codable, Hashable {
     var cardStyle: CardStyle = .carousel
     var surface: SurfaceStyle = .gradient
     var background: BackgroundTheme = .system
-    var accentHex: String = "#7C5CFF"
+    var accentHex: String = "#007AFF"
     var scheme: SchemePreference = .system
     var showCents: Bool = true
 

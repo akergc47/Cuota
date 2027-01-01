@@ -152,7 +152,7 @@ struct CarouselCard: View {
 
             VStack(spacing: 2) {
                 Text(sub.name)
-                    .font(.title2.weight(.heavy))
+                    .font(.title2.weight(.bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Text(subtitle(st))
@@ -170,7 +170,6 @@ struct CarouselCard: View {
                 .strokeBorder(Color.primary.opacity(focused ? 0.9 : 0), lineWidth: 3)
                 .padding(-6)
         )
-        .shadow(color: Color(hex: sub.colorHex).opacity(0.35), radius: 16, y: 10)
     }
 
     private func pillText(_ due: Billing.Due?) -> String {
@@ -213,7 +212,7 @@ struct CarouselDetailPanel: View {
                         .foregroundStyle(.secondary)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text((sub.isVariable ? "≈ " : "") + Fmt.money(mine, sub.currency, cents: st.showCents))
-                            .font(.system(size: 30, weight: .bold, design: .rounded))
+                            .font(.system(size: 30, weight: .bold))
                             .monospacedDigit()
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)

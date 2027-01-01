@@ -502,7 +502,6 @@ struct IconPickerView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     ServiceIconView(sub: sub, size: 100)
-                        .shadow(color: Color(hex: sub.colorHex).opacity(0.4), radius: 14, y: 8)
                         .padding(.top, 10)
 
                     Picker("Tipo de ícono", selection: $mode) {

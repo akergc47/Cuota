@@ -81,8 +81,7 @@ struct SurfaceModifier: ViewModifier {
             let neutral = LinearGradient(colors: [Color(.secondarySystemGroupedBackground), Color(.tertiarySystemGroupedBackground)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing)
             let fill = tinted ? AnyShapeStyle(Palette.gradient(hex)) : AnyShapeStyle(neutral)
-            return AnyView(content.background(fill, in: shape)
-                .overlay(shape.strokeBorder(Color.white.opacity(tinted ? 0.18 : 0.06), lineWidth: 0.7)))
+            return AnyView(content.background(fill, in: shape))
         case .glass:
             return AnyView(content.modifier(GlassModifier(cornerRadius: cornerRadius, tint: tinted ? Color(hex: hex) : nil)))
         }
@@ -103,8 +102,7 @@ struct GlassModifier: ViewModifier {
         let tintFill = tint.map { AnyShapeStyle($0.opacity(0.28)) } ?? AnyShapeStyle(Color.clear)
         return AnyView(content
             .background(tintFill, in: shape)
-            .background(.ultraThinMaterial, in: shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.25), lineWidth: 0.7)))
+            .background(.regularMaterial, in: shape))
     }
 }
 
@@ -128,43 +126,46 @@ func cardForeground(_ hex: String, _ style: SurfaceStyle) -> Color {
 
 struct SectionTitle: View {
     let title: String
+    /// Se conserva por compatibilidad; los encabezados ya no llevan ícono.
     var symbol: String? = nil
     var trailing: String? = nil
 
     var body: some View {
-        HStack(spacing: 6) {
-            if let symbol { Image(systemName: symbol).font(.subheadline.weight(.semibold)) }
-            Text(title).font(.title3.weight(.bold))
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.title3.weight(.semibold))
             Spacer()
             if let trailing {
-                Text(trailing).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                Text(trailing).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             }
         }
         .padding(.horizontal, 4)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
 struct StatChip: View {
     let title: String
     let value: String
+    /// Se conservan por compatibilidad; la ficha es neutra, como en las apps del sistema.
     let symbol: String
     var tint: Color = .accentColor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(title, systemImage: symbol)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(tint)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
             Text(value)
-                .font(.subheadline.weight(.bold))
+                .font(.title3.weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -176,8 +177,7 @@ struct ToastView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(.regularMaterial, in: Capsule())
-            .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-            .padding(.bottom, 90)
+            .padding(.bottom, TabBarMetrics.height + 16)
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

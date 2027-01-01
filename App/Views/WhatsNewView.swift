@@ -31,6 +31,11 @@ enum WhatsNew {
         WhatsNewRelease(id: 4, items: [
             WhatsNewItem(symbol: "wallet.pass.fill", title: "Gastos de Apple Pay", detail: "Nueva acción «Registrar gasto» para Atajos. Crea una automatización de Transacción y cada pago con tu tarjeta de Wallet se guarda solo, con su categoría según el comercio."),
             WhatsNewItem(symbol: "doc.on.doc", title: "Sin repetidos", detail: "Si el atajo corre dos veces por la misma compra, el gasto se guarda una sola vez. Los reembolsos no se guardan.")
+        ]),
+        WhatsNewRelease(id: 5, items: [
+            WhatsNewItem(symbol: "iphone", title: "Aspecto de iOS", detail: "La barra de pestañas usa el vidrio de iOS 26 y los resúmenes de Gastos, Estudio y Ahorro ahora son tarjetas sencillas, sin degradados ni brillos."),
+            WhatsNewItem(symbol: "list.bullet", title: "Pagos del mes en lista", detail: "En Gastos, los pagos de cada mes se ven juntos en un solo bloque, como en las listas del sistema."),
+            WhatsNewItem(symbol: "paintpalette", title: "Azul del sistema", detail: "Si tenías el morado de fábrica, el color de acento pasa al azul de iOS. El morado sigue en Configuración, Apariencia.")
         ])
     ]
 
@@ -69,18 +74,17 @@ struct WhatsNewView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    VStack(spacing: 8) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 44))
-                            .foregroundStyle(tint)
-                        Text("Novedades")
-                            .font(.largeTitle.weight(.heavy))
+                    VStack(spacing: 6) {
+                        Text("Novedades de Cuota")
+                            .font(.largeTitle.weight(.bold))
+                            .multilineTextAlignment(.center)
                         Text("Versión \(version)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 32)
+                    .padding(.top, 48)
+                    .padding(.bottom, 8)
 
                     ForEach(items, id: \.self) { item in
                         HStack(alignment: .top, spacing: 14) {
@@ -105,11 +109,12 @@ struct WhatsNewView: View {
                 dismiss()
             } label: {
                 Text("Continuar")
-                    .font(.body.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(tint, in: Capsule())
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 36)
             }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .tint(tint)
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
         }

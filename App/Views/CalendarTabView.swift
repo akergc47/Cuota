@@ -62,6 +62,16 @@ struct CalendarTabView: View {
             .tabBarSpace()
             .background(ThemeBackground(theme: st.background))
             .navigationTitle("Calendario")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Hoy") {
+                        withAnimation(.snappy) {
+                            month = CalendarTabView.startOfMonth(Date())
+                            selected = Billing.cal.startOfDay(for: Date())
+                        }
+                    }
+                }
+            }
             .navigationDestination(for: UUID.self) { id in SubscriptionDetailView(subID: id) }
             .sheet(item: $openJob) { item in
                 Group {
@@ -94,23 +104,13 @@ struct CalendarTabView: View {
 
     private var header: some View {
         HStack {
-            Button { shift(-1) } label: { Image(systemName: "chevron.left").font(.headline) }
+            Button { shift(-1) } label: { Image(systemName: "chevron.left").font(.headline).frame(width: 44, height: 44) }
+                .accessibilityLabel("Mes anterior")
             Spacer()
             Text(Fmt.monthTitle(month)).font(.title3.weight(.bold))
             Spacer()
-            Button { shift(1) } label: { Image(systemName: "chevron.right").font(.headline) }
-        }
-        .overlay(alignment: .center) {
-            if !Billing.cal.isDate(month, equalTo: Date(), toGranularity: .month) {
-                Button("Hoy") {
-                    withAnimation(.snappy) {
-                        month = CalendarTabView.startOfMonth(Date())
-                        selected = nil
-                    }
-                }
-                .font(.caption.weight(.semibold))
-                .offset(y: 24)
-            }
+            Button { shift(1) } label: { Image(systemName: "chevron.right").font(.headline).frame(width: 44, height: 44) }
+                .accessibilityLabel("Mes siguiente")
         }
         .padding(.horizontal, 6)
     }

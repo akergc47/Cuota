@@ -74,7 +74,7 @@ struct ChangeSavingsCard: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Llevas ahorrado").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text(money(log.total))
-                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .font(.system(size: 30, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(log.total < 0 ? Color.orange : Color.green)
             Text("\(money(log.monthlyRate)) al mes · \(money(log.yearlyRate)) al año")

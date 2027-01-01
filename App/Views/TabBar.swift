@@ -27,65 +27,128 @@ enum AppTab: Int, CaseIterable {
     }
 }
 
-/// Barra flotante: cápsula con las secciones y un botón redondo aparte para Configuración.
+/// Barra de pestañas con el aspecto del sistema.
+/// En iOS 26 es la cápsula flotante de Liquid Glass (Configuración va aparte, en un círculo);
+/// en versiones anteriores es la barra clásica de ancho completo.
 struct FloatingTabBar: View {
     @Binding var tab: AppTab
 
-    private let barColor = Color(red: 0.149, green: 0.153, blue: 0.161)
+    private var sections: [AppTab] { AppTab.allCases.filter { $0 != .settings } }
 
-    var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 0) {
-                ForEach(AppTab.allCases.filter { $0 != .settings }, id: \.self) { item in
-                    button(item)
-                        .frame(maxWidth: .infinity)
+    @ViewBuilder var body: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 12) {
+                HStack(spacing: 12) {
+                    HStack(spacing: 0) {
+                        ForEach(sections, id: \.self) { item in
+                            item26(item).frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(4)
+                    .frame(height: 62)
+                    .glassEffect(.regular.interactive(), in: Capsule())
+
+                    settings26
+                        .frame(width: 62, height: 62)
+                        .glassEffect(.regular.interactive(), in: Circle())
                 }
             }
-            .padding(5)
-            .frame(height: 64)
-            .background(barColor, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 0.7))
-
-            button(.settings)
-                .frame(width: 64, height: 64)
-                .background(barColor, in: Circle())
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.1), lineWidth: 0.7))
+            .padding(.horizontal, 20)
+            .padding(.bottom, 2)
+        } else {
+            classic
         }
-        .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
-        .padding(.horizontal, 14)
-        .padding(.bottom, 4)
-        .frame(maxWidth: .infinity)
-        // Leve oscurecido detrás de la barra.
-        .background(alignment: .bottom) {
-            LinearGradient(colors: [.clear, Color.black.opacity(0.3)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 110)
-                .ignoresSafeArea(edges: .bottom)
-                .allowsHitTesting(false)
-        }
-        .environment(\.colorScheme, .dark)
+        #else
+        classic
+        #endif
     }
 
-    private func button(_ item: AppTab) -> some View {
+    // MARK: iOS 26
+
+    private func item26(_ item: AppTab) -> some View {
         let selected = tab == item
-        return Button {
-            tab = item
-        } label: {
-            Image(systemName: item.symbol(selected: selected))
-                .font(.system(size: 23, weight: selected ? .semibold : .regular))
-                .foregroundStyle(Color.white)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.white.opacity(selected && item != .settings ? 0.14 : 0), in: Capsule())
-                .contentShape(Capsule())
+        return Button { tab = item } label: {
+            VStack(spacing: 2) {
+                Image(systemName: item.symbol(selected: true))
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(height: 24)
+                Text(item.label)
+                    .font(.system(size: 10, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(selected ? Color.primary.opacity(0.08) : .clear, in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.label)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
+
+    private var settings26: some View {
+        let selected = tab == .settings
+        return Button { tab = .settings } label: {
+            Image(systemName: AppTab.settings.symbol(selected: true))
+                .font(.system(size: 21, weight: .medium))
+                .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(AppTab.settings.label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    // MARK: iOS 17 y 18
+
+    private var classic: some View {
+        HStack(spacing: 0) {
+            ForEach(AppTab.allCases, id: \.self) { item in
+                let selected = tab == item
+                Button { tab = item } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: item.symbol(selected: true))
+                            .font(.system(size: 20, weight: .regular))
+                            .frame(height: 26)
+                        Text(item == .settings ? "Ajustes" : item.label)
+                            .font(.system(size: 10, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.systemGray)))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 49)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.label)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity)
+        .background {
+            Rectangle()
+                .fill(.bar)
+                .overlay(alignment: .top) { Divider() }
+                .ignoresSafeArea(edges: .bottom)
+        }
+    }
 }
 
 extension View {
-    /// Deja libre el espacio de la barra flotante al final de una pantalla con scroll.
+    /// Deja libre el espacio de la barra de pestañas al final de una pantalla con scroll.
     func tabBarSpace() -> some View {
-        safeAreaInset(edge: .bottom) { Color.clear.frame(height: 76) }
+        safeAreaInset(edge: .bottom) { Color.clear.frame(height: TabBarMetrics.height) }
+    }
+}
+
+enum TabBarMetrics {
+    static var height: CGFloat {
+        if #available(iOS 26.0, *) { return 72 }
+        return 49
     }
 }

@@ -71,8 +71,9 @@ enum Palette {
     }
 
     static func gradient(_ hex: String) -> LinearGradient {
-        LinearGradient(colors: [hueShift(hex, -12), Color(hex: hex), shade(hex, -0.22)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
+        // Degradado discreto del mismo color, como las tarjetas de Wallet.
+        LinearGradient(colors: [shade(hex, 0.06), Color(hex: hex), shade(hex, -0.08)],
+                       startPoint: .top, endPoint: .bottom)
     }
 
     static func monogram(_ name: String) -> String {
@@ -94,7 +95,7 @@ enum Palette {
     ]
 
     static let accents: [String] = [
-        "#7C5CFF", "#0A84FF", "#30D158", "#FF9F0A", "#FF375F", "#BF5AF2", "#64D2FF", "#FFD60A", "#AC8E68"
+        "#007AFF", "#7C5CFF", "#30D158", "#FF9F0A", "#FF375F", "#BF5AF2", "#64D2FF", "#FFD60A", "#AC8E68"
     ]
 }
 

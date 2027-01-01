@@ -32,13 +32,9 @@ enum StudioSheet: Identifiable {
 enum StudioStyle {
     /// Colores de las tarjetas de citas; la primera usa el color de acento.
     static func gradient(_ index: Int, accent: String) -> LinearGradient {
-        let pairs = [("#C0266F", "#7C1650"), ("#C2410C", "#7C2408"), ("#0F766E", "#0B4A46"), ("#1D4ED8", "#152E7A")]
-        let slot = index % (pairs.count + 1)
-        if slot == 0 {
-            return Palette.gradient(accent)
-        }
-        let pair = pairs[slot - 1]
-        return LinearGradient(colors: [Color(hex: pair.0), Color(hex: pair.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        let colors = ["#B8325E", "#B4531F", "#1F7A6E", "#2F5BC7"]
+        let slot = index % (colors.count + 1)
+        return Palette.gradient(slot == 0 ? accent : colors[slot - 1])
     }
 
     static func color(_ kind: StudioKind) -> Color { kind == .tattoo ? .accentColor : .blue }
@@ -171,55 +167,39 @@ struct StudioView: View {
 
     private func hero(_ studio: StudioData) -> some View {
         let now = Date()
-        let month = now.formatted(.dateTime.month(.abbreviated))
+        let month = now.formatted(.dateTime.month(.wide))
         let drawings = studio.pending(.drawing, inMonthOf: now, calendar: Billing.cal)
         let tattoos = studio.pending(.tattoo, inMonthOf: now, calendar: Billing.cal)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Ganado este mes").font(.subheadline.weight(.semibold))
-                    Text(money(studio.earned(inMonthOf: now, calendar: Billing.cal)))
-                        .font(.system(size: 32, weight: .bold))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 5) {
-                    Text("Pendientes en \(month)").font(.caption2.weight(.semibold))
-                    HStack(spacing: 5) {
-                        pill("\(drawings) \(drawings == 1 ? "dibujo" : "dibujos")")
-                        pill("\(tattoos) \(tattoos == 1 ? "tatuaje" : "tatuajes")")
-                    }
-                }
+        return VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Ganado este mes").font(.subheadline).foregroundStyle(.secondary)
+                Text(money(studio.earned(inMonthOf: now, calendar: Billing.cal)))
+                    .font(.largeTitle.weight(.bold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text("Pendientes en \(month): \(drawings) \(drawings == 1 ? "dibujo" : "dibujos") y \(tattoos) \(tattoos == 1 ? "tatuaje" : "tatuajes")")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
-            HStack(spacing: 8) {
+            Divider()
+            HStack(alignment: .top, spacing: 0) {
                 box("Por cobrar", money(studio.toCollect))
                 box("Sin anticipo", "\(studio.withoutDeposit)")
                 box("Activos", "\(studio.active.count)")
             }
         }
-        .foregroundStyle(Palette.textColor(on: st.accentHex))
-        .padding(18)
-        .background(Palette.gradient(st.accentHex), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-    }
-
-    private func pill(_ text: String) -> some View {
-        Text(text)
-            .font(.caption2.weight(.bold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color.white.opacity(0.16), in: Capsule())
+        .padding(16)
+        .panel(st.surface)
     }
 
     private func box(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption2.weight(.semibold))
-            Text(value).font(.subheadline.weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private var empty: some View {
@@ -244,30 +224,25 @@ struct StudioView: View {
 
     @ViewBuilder private func appointments(_ jobs: [StudioJob]) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Próximas citas").font(.headline)
+            Text("Próximas citas").font(.title3.weight(.semibold))
+            Text("\(jobs.count)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             Spacer()
-            Text("\(jobs.count) \(jobs.count == 1 ? "agendada" : "agendadas")")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-        }
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(StudioLayout.allCases) { option in
-                    let on = option == layout
-                    Button {
-                        withAnimation(.snappy) { layoutRaw = option.rawValue }
-                    } label: {
-                        Text(option.rawValue)
-                            .font(.footnote.weight(.bold))
-                            .padding(.horizontal, 15)
-                            .frame(height: 40)
-                            .background(on ? Color.accentColor : Color.secondary.opacity(0.16), in: Capsule())
-                            .foregroundStyle(on ? Color.white : Color.primary)
+            Menu {
+                Picker("Ver como", selection: $layoutRaw.animation(.snappy)) {
+                    ForEach(StudioLayout.allCases) { option in
+                        Text(option.rawValue).tag(option.rawValue)
                     }
-                    .buttonStyle(.plain)
                 }
+            } label: {
+                HStack(spacing: 3) {
+                    Text(layout.rawValue)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline)
             }
+            .accessibilityLabel("Ver citas como \(layout.rawValue)")
         }
+        .padding(.horizontal, 4)
         if jobs.isEmpty {
             Text("Sin tatuajes agendados.").font(.subheadline).foregroundStyle(.secondary)
         } else {
@@ -333,9 +308,9 @@ struct StudioView: View {
                                     .foregroundStyle(Color.black)
                                 Spacer()
                                 Text(StudioStyle.weekday(job.date)).font(.footnote.weight(.bold))
-                                Text(StudioStyle.day(job.date)).font(.system(size: 56, weight: .heavy))
+                                Text(StudioStyle.day(job.date)).font(.system(size: 56, weight: .bold))
                                 Spacer()
-                                Text(job.title).font(.subheadline.weight(.heavy)).lineLimit(1)
+                                Text(job.title).font(.subheadline.weight(.bold)).lineLimit(1)
                             }
                             .foregroundStyle(Color.white)
                             .padding(14)
@@ -360,7 +335,7 @@ struct StudioView: View {
 
             Button { open(current) } label: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(current.title).font(.subheadline.weight(.heavy))
+                    Text(current.title).font(.subheadline.weight(.bold))
                     Text("\(current.clientName) · \(StudioStyle.time(current.date)) · \(current.hours) h")
                         .font(.caption).foregroundStyle(.secondary)
                     PayBar(job: current)
@@ -383,7 +358,7 @@ struct StudioView: View {
                             Spacer()
                             Text("\(StudioStyle.weekday(job.date)) \(StudioStyle.day(job.date))")
                         }
-                        .font(.subheadline.weight(.heavy))
+                        .font(.subheadline.weight(.bold))
                         Text("\(job.clientName) · \(StudioStyle.time(job.date))").font(.caption.weight(.semibold))
                         PayBar(job: job, onColor: true)
                     }
@@ -409,7 +384,7 @@ struct StudioView: View {
                     HStack(spacing: 10) {
                         VStack(spacing: 0) {
                             Text(StudioStyle.weekday(job.date)).font(.caption2.weight(.bold)).foregroundStyle(.tint)
-                            Text(StudioStyle.day(job.date)).font(.title2.weight(.heavy))
+                            Text(StudioStyle.day(job.date)).font(.title2.weight(.bold))
                         }
                         .frame(width: 46)
                         VStack(alignment: .leading, spacing: 2) {
@@ -461,12 +436,12 @@ struct StudioView: View {
                 Button { open(job) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .top) {
-                            Text(StudioStyle.day(job.date)).font(.system(size: 30, weight: .heavy))
+                            Text(StudioStyle.day(job.date)).font(.system(size: 30, weight: .bold))
                             Spacer()
                             Text(StudioStyle.weekday(job.date)).font(.caption.weight(.bold))
                         }
                         Spacer(minLength: 0)
-                        Text(job.title).font(.footnote.weight(.heavy)).lineLimit(1)
+                        Text(job.title).font(.footnote.weight(.bold)).lineLimit(1)
                         Text("\(job.clientName) · \(StudioStyle.time(job.date))").font(.caption2.weight(.semibold)).lineLimit(1)
                         PayBar(job: job, height: 5, onColor: true)
                     }
@@ -511,9 +486,9 @@ struct StudioView: View {
         VStack(alignment: .leading) {
             Text(StudioStyle.when(job)).font(.footnote.weight(.bold))
             Spacer()
-            Text("\(StudioStyle.weekday(job.date)) \(StudioStyle.day(job.date))").font(.system(size: 42, weight: .heavy))
+            Text("\(StudioStyle.weekday(job.date)) \(StudioStyle.day(job.date))").font(.system(size: 42, weight: .bold))
             Spacer()
-            Text(job.title).font(.headline.weight(.heavy)).lineLimit(1)
+            Text(job.title).font(.headline.weight(.bold)).lineLimit(1)
             Text("\(job.clientName) · \(StudioStyle.time(job.date))").font(.footnote.weight(.semibold))
             PayBar(job: job, onColor: true)
         }
@@ -523,13 +498,13 @@ struct StudioView: View {
         .frame(height: 196)
         .background(StudioStyle.gradient(index, accent: st.accentHex),
                     in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .shadow(color: .black.opacity(0.3), radius: 9, y: 6)
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
     }
 
     // MARK: - Dibujos y terminados
 
     @ViewBuilder private func deliveries(_ jobs: [StudioJob]) -> some View {
-        Text("Dibujos por entregar").font(.headline)
+        SectionTitle(title: "Dibujos por entregar", trailing: jobs.isEmpty ? nil : "\(jobs.count)")
         if jobs.isEmpty {
             Text("Sin dibujos pendientes.").font(.subheadline).foregroundStyle(.secondary)
         }
@@ -565,18 +540,18 @@ struct StudioView: View {
 
     private func finishedList(_ jobs: [StudioJob]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Entregados y pagados").font(.headline)
+            SectionTitle(title: "Entregados y pagados")
             VStack(spacing: 0) {
                 ForEach(jobs.prefix(20)) { job in
                     Button { open(job) } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(job.title).font(.footnote.weight(.semibold)).lineLimit(1)
-                                Text(job.clientName).font(.caption2).foregroundStyle(.secondary)
+                                Text(job.title).font(.subheadline).lineLimit(1)
+                                Text(job.clientName).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text(money(job.total)).font(.footnote.weight(.bold)).monospacedDigit()
+                            Text(money(job.total)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                         }
                         .frame(minHeight: 48)
                         .contentShape(Rectangle())

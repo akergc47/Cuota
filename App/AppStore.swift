@@ -35,6 +35,16 @@ final class AppStore: ObservableObject {
     init() {
         SharedStore.migrateIfNeeded()
         data = SharedStore.load()
+        // Aspecto nativo (una sola vez): el morado que venía de fábrica pasa al azul del sistema.
+        // Si elegiste otro color, se respeta; el morado sigue disponible en Apariencia.
+        let nativeLookKey = "cuota.nativeLook.v1"
+        if !UserDefaults.standard.bool(forKey: nativeLookKey) {
+            if data.settings.accentHex.uppercased() == "#7C5CFF" {
+                data.settings.accentHex = "#007AFF"
+                SharedStore.save(data)
+            }
+            UserDefaults.standard.set(true, forKey: nativeLookKey)
+        }
         lastDiskStamp = SharedStore.modificationDate()
         Fmt.hideAmounts = data.settings.hideAmounts
     }

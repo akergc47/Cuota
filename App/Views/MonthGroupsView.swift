@@ -30,7 +30,6 @@ struct MonthGroupsView: View {
             case .past: break
             }
         }
-        let biggest = max(charges.map(\.homeAmount).max() ?? 1, 0.01)
         let month = start.formatted(.dateTime.month(.wide)).capitalizedFirst
         let money: (Double) -> String = { Fmt.money($0, st.homeCurrency, cents: st.showCents) }
 
@@ -58,15 +57,24 @@ struct MonthGroupsView: View {
                 Text("Sin pagos en \(month.lowercased()).")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            } else {
+                // Filas agrupadas en un solo bloque, como una lista del sistema.
+                VStack(spacing: 0) {
+                    ForEach(charges) { c in
+                        row(c)
+                        if c.id != charges.last?.id {
+                            Divider().padding(.leading, 60)
+                        }
+                    }
+                }
+                .panel(st.surface)
             }
-            ForEach(charges) { c in row(c, fraction: c.homeAmount / biggest) }
         }
     }
 
-    private func row(_ c: Charge, fraction: Double) -> some View {
+    private func row(_ c: Charge) -> some View {
         let st = store.data.settings
         let state = Billing.state(c.sub, on: c.date)
-        let color = Color(hex: c.sub.colorHex)
         let done = state == .paid || state == .past
         return Button { onOpen(c.sub.id) } label: {
             HStack(spacing: 12) {
@@ -92,18 +100,11 @@ struct MonthGroupsView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .frame(height: 64)
-            .background(alignment: .leading) {
-                GeometryReader { geo in
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(LinearGradient(colors: [color.opacity(0.55), color.opacity(0.25)], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: max(44, geo.size.width * min(1, CGFloat(fraction))))
-                }
-            }
-            .panel(st.surface, radius: 16)
-            .opacity(done ? 0.6 : 1)
+            .frame(minHeight: 60)
+            .contentShape(Rectangle())
+            .opacity(done ? 0.55 : 1)
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(.plain)
         .contextMenu {
             if !Billing.isPaid(c.sub, on: c.date) {
                 Button {

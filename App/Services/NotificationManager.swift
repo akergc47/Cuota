@@ -180,7 +180,7 @@ enum NotificationManager {
                 let c = UNMutableNotificationContent()
                 c.title = "Tu semana de pagos"
                 if charges.isEmpty {
-                    c.body = "Esta semana no tienes cobros. 🎉"
+                    c.body = "Esta semana no tienes cobros."
                 } else {
                     let names = charges.prefix(4).map { "\($0.sub.name) (\($0.date.formatted(.dateTime.weekday(.abbreviated))))" }
                     let extra = charges.count > 4 ? " y \(charges.count - 4) más" : ""

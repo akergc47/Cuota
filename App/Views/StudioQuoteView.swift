@@ -481,7 +481,7 @@ struct StudioQuoteView: View {
             HStack {
                 Text("Precio estimado").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                Text(hasKind ? money(quote.total) : "—").font(.title.weight(.heavy)).monospacedDigit()
+                Text(hasKind ? money(quote.total) : "—").font(.title.weight(.bold)).monospacedDigit()
             }
             if step < 4 || !saved {
                 HStack(spacing: 10) {

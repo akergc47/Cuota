@@ -92,13 +92,13 @@ struct PersonCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Text(String(person.name.prefix(1)).uppercased())
-                    .font(.headline.weight(.heavy))
+                    .font(.headline.weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
                     .background(Color(hex: Palette.swatches[person.key.unicodeScalars.reduce(0) { $0 + Int($1.value) } % Palette.swatches.count]), in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(person.name).font(.headline)
-                    Text(pending.isEmpty ? "Está al corriente 🎉" : "Debe \(Fmt.money(owed, st.homeCurrency, cents: st.showCents))")
+                    Text(pending.isEmpty ? "Está al corriente" : "Debe \(Fmt.money(owed, st.homeCurrency, cents: st.showCents))")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(pending.isEmpty ? Color.green : Color.orange)
                 }

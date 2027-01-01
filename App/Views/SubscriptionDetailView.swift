@@ -132,7 +132,6 @@ struct SubscriptionDetailView: View {
         .padding(20)
         .foregroundStyle(fg)
         .surface(s.colorHex, st.surface, radius: 28)
-        .shadow(color: Color(hex: s.colorHex).opacity(0.3), radius: 16, y: 8)
     }
 
     // MARK: Acciones
@@ -506,7 +505,7 @@ struct CountdownRing: View {
                 .stroke(due.overdue ? Color.red : fg, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: -2) {
-                Text(due.overdue ? "!" : "\(max(0, days))").font(.title3.weight(.heavy)).monospacedDigit()
+                Text(due.overdue ? "!" : "\(max(0, days))").font(.title3.weight(.bold)).monospacedDigit()
                 Text(due.overdue ? "vencido" : (days == 1 ? "día" : "días")).font(.system(size: 9, weight: .bold))
             }
         }
